@@ -909,6 +909,7 @@
         <div class="list-item-title">${escapeHtml(inv.customerName || 'Walk-in Customer')}</div>
         <div class="list-item-sub">${isRet ? 'Return ' : (inv.docType === 'estimate' ? estOf(inv).short + ' ' : '#')}${escapeHtml(inv.number)} · ${formatDate(inv.date)} · ${inv.items.length} item${inv.items.length !== 1 ? 's' : ''}</div>
         ${badge}
+        ${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? `<div style="margin-top:6px"><button class="btn btn-primary btn-sm" data-action="convert-estimate" data-id="${inv.id}">Convert to Invoice</button></div>` : ''}
       </div>
       <div class="list-item-right"><div class="list-item-price"${isRet ? ' style="color:var(--danger)"' : ''}>${isRet ? '−' : ''}${settings.currency} ${money(inv.total)}</div></div>
     </div>`;
@@ -1216,7 +1217,7 @@
     if (action === 'pay-in') return 'receive_payment';
     if (action === 'pay-out') return 'purchases';
     if (/^(new-return|return-from-invoice)/.test(action)) return 'returns';
-    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate)/.test(action)) return 'sales';
+    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate|gp-|dc-)/.test(action)) return 'sales';
     if (/^(export-data|import-data|csv-|open-csv|backup-)/.test(action)) return 'export';
     if (/^(pin-|staff-|cloud-auth|change-password|do-change-password|sign-out-user|clear-data|db-)/.test(action)) return 'owner';
     if (STAFF_BLOCK.test(action)) return 'settings';
@@ -2239,7 +2240,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       persist();
       if (isRet) { toast('Return saved. Stock added back.'); setView('invoices'); openInvoiceDetail(inv); return; }
       if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices'); openInvoiceDetail(inv); return; }
-      if (from && from.challanId) { try { window.BillauraExt && BillauraExt.onChallanInvoiced && BillauraExt.onChallanInvoiced(from.challanId, inv); } catch (e) {} }
+      if (from && (from.challanId || from.gatepassId)) { try { window.BillauraExt && BillauraExt.onFromInvoiced && BillauraExt.onFromInvoiced(from, inv); } catch (e) {} }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
       setView('invoices');
@@ -4343,6 +4344,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           </div>
           ${extraPaid > 0.001 ? `<button class="btn btn-outline btn-block mt-16" data-action="refund-credit" data-id="${inv.id}">Refund credit to customer</button><div class="text-sm text-secondary mt-8">Or pick this customer on a new sale and tick <b>Use customer credit</b>.</div>` : ''}
           ${isEst && !(inv.meta && inv.meta.convertedTo) ? `<button class="btn btn-primary btn-block mt-16" data-action="convert-estimate" data-id="${inv.id}">Convert to Invoice</button>` : ''}
+          ${isEst ? `<div class="form-row mt-8"><button class="btn btn-outline" data-action="dc-from-doc" data-id="${inv.id}">Delivery Challan</button><button class="btn btn-outline" data-action="gp-from-inv" data-id="${inv.id}">Gate Pass</button></div>` : ''}
           ${(!isEst && due > 0) ? `
           <div class="form-group mt-16">
             <label class="form-label">${inv.docType === 'return' ? 'Record refund paid' : 'Record payment'}</label>
@@ -5880,7 +5882,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const isSale = (inv.docType || 'sale') === 'sale';
     const due = Math.max(0, (inv.total || 0) - (inv.paidAmount || 0));
     const b = (a, l) => `<button data-action="${a}" data-id="${inv.id}">${l}</button>`;
-    sheet(`<div class="sheet-list">${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 ? b('quick-receive', 'Receive Payment') : ''}${isSale ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
+    sheet(`<div class="sheet-list">${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : ''}${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 ? b('quick-receive', 'Receive Payment') : ''}${isSale ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
   }
   function openShareSheet(inv) {
     const b = (a, ic, l) => `<button class="ql" data-action="${a}" data-id="${inv.id}"><div class="ql-ic" style="background:#EEF3FA">${ico(ic)}</div><span>${l}</span></button>`;

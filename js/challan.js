@@ -65,7 +65,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       return `<div class="fade-in" style="padding:12px 16px 40px"><div class="chip-row">${[['open', 'Open (' + nOpen + ')'], ['invoiced', 'Invoiced'], ['all', 'All']].map(x => `<button class="cat-chip${F === x[0] ? ' active' : ''}" data-action="dc-f" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
         <input class="search-input" id="dcQ" data-in="dc-q" type="search" placeholder="Search customer or number…" value="${h(Q)}" autocomplete="off" style="margin-top:8px">
         <button class="btn btn-primary btn-block" style="margin:10px 0" data-action="dc-new">+ New Delivery Challan</button>
-        ${list.length ? list.map(d => `<div class="list-row" data-action="dc-open" data-id="${d.id}"><div class="list-row-left"><div><div class="list-row-label">${h(d.number)} · ${h(d.customerName || 'No customer')}</div><div class="text-sm text-secondary">${h(fd(d.date))} · ${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${d.showPrices ? ' · ' + h(cur()) + ' ' + h(m(total(d))) : ''}</div></div></div><span class="list-item-badge ${d.status === 'invoiced' ? 'badge-ok' : 'badge-low'}">${d.status === 'invoiced' ? 'Invoiced · ' + h(d.invoiceNo || '') : 'Open'}</span></div>`).join('') : '<div class="doc-empty" style="padding:24px">Nothing here yet. A challan goes with the goods when you deliver now and bill later.</div>'}</div>`;
+        ${list.length ? list.map(d => `<div class="list-row" data-action="dc-open" data-id="${d.id}"><div class="list-row-left"><div><div class="list-row-label">${h(d.number)} · ${h(d.customerName || 'No customer')}</div><div class="text-sm text-secondary">${h(fd(d.date))} · ${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${d.showPrices ? ' · ' + h(cur()) + ' ' + h(m(total(d))) : ''}</div>${d.status === 'invoiced' ? '' : `<button class="btn btn-primary btn-sm" style="margin-top:6px" data-action="dc-convert" data-id="${d.id}">Convert to Invoice</button>`}</div></div><span class="list-item-badge ${d.status === 'invoiced' ? 'badge-ok' : 'badge-low'}">${d.status === 'invoiced' ? 'Invoiced · ' + h(d.invoiceNo || '') : 'Open'}</span></div>`).join('') : '<div class="doc-empty" style="padding:24px">Nothing here yet. A challan goes with the goods when you deliver now and bill later.</div>'}</div>`;
     }
   };
   A['dc-f'] = t => { F = t.dataset.v; H().redraw(); };
@@ -89,12 +89,14 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
           <input class="form-input" id="dcAddr" placeholder="Delivery address (optional)" value="${h(DC.customerAddress)}" maxlength="140" style="margin-top:4px"></div>
         <div class="doc-card"><div class="doc-label">Items</div><label style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:14px"><input type="checkbox" id="dcPrices" data-action="dc-prices" ${DC.showPrices ? 'checked' : ''}> Show prices on the challan</label>${PK.html()}</div>
         <div class="doc-card"><input class="form-input" id="dcVeh" placeholder="Vehicle / driver (optional)" value="${h(DC.vehicle)}" maxlength="60"><input class="form-input" id="dcNote" style="margin-top:8px" placeholder="Note (optional)" value="${h(DC.note)}" maxlength="140"></div>
+        <button type="button" class="btn btn-outline btn-block" style="margin:0 0 10px" data-action="dc-save" data-then="invoice">Save &amp; make invoice</button>
         <div class="pos-cart"><div class="pos-cart-info"><span>${'Total'}</span><strong id="dcTot">${DC.showPrices ? cur() + ' ' + m(total(DC)) : DC.lines.length + ' items'}</strong></div><button class="btn btn-primary" data-action="dc-save">Save challan</button></div></div>`;
     }
   };
   A['dc-prices'] = t => { keep(); DC.showPrices = t.checked; PK.redraw(); };
   E.inputs['dc-cust'] = el => { const c = C().customers.find(x => (x.name || '').toLowerCase() === el.value.trim().toLowerCase()); if (c) { const ph = document.getElementById('dcPh'), ad = document.getElementById('dcAddr'); if (ph && !ph.value) ph.value = c.phone || ''; if (ad && !ad.value) ad.value = c.address || ''; } };
-  A['dc-save'] = () => {
+  A['dc-save'] = t => {
+    const thenInv = !!(t && t.dataset && t.dataset.then === 'invoice');
     keep(); DC.lines = DC.lines.filter(l => (Number(l.qty) || 0) > 0);
     if (!DC.lines.length) return toast('Add at least one item');
     if (!DC.customerName.trim()) return toast('Enter the customer name');
@@ -102,7 +104,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (DC.id) { const i = arr().findIndex(x => x.id === DC.id); if (i >= 0) arr()[i] = DC; }
     else { DC.id = C().uid(); DC.number = 'DC-' + (S().dcCounter || 1001); S().dcCounter = (S().dcCounter || 1001) + 1; DC.date = new Date().toISOString(); DC.status = 'open'; arr().unshift(DC); }
     const saved = DC; DC = null; try { E.audit && E.audit('challan', 'Delivery challan ' + saved.number + ' for ' + saved.customerName); } catch (e) {}
-    C().persist(); toast('Saved ' + saved.number); H().go('dc-list'); setTimeout(() => A['dc-open']({ dataset: { id: saved.id } }), 250);
+    C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['dc-convert']({ dataset: { id: saved.id } }); return; } H().go('dc-list'); setTimeout(() => A['dc-open']({ dataset: { id: saved.id } }), 250);
   };
 
   // ---------- open / print / convert ----------
@@ -129,6 +131,13 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     const skipped = d.lines.filter(l => !l.productId).length;
     C().closeModal(); C().setDocCtx({ type: 'sale', from }); C().setView('create-invoice');
     if (skipped) setTimeout(() => toast(skipped + ' custom item(s) are not in your item list – add them on the invoice', 4500), 600);
+  };
+  // Sale order / quotation -> delivery challan
+  A['dc-from-doc'] = t => {
+    const inv = C().invoices.find(x => x.id === t.dataset.id); if (!inv) return;
+    DC = blank(); DC.customerName = inv.customerName && inv.customerName !== 'Walk-in Customer' ? inv.customerName : ''; DC.customerPhone = inv.customerPhone || ''; DC.sourceNo = inv.number;
+    DC.lines = (inv.items || []).filter(it => (Number(it.qty) || 0) > 0).map(it => { const p = C().products.find(x => x.id === it.productId); return { productId: it.productId, name: it.name, qty: it.qty, unit: (p && p.unit) || it.unit || '', price: Number(it.price) || 0 }; });
+    C().closeModal(); H().go('dc-edit');
   };
   E.onChallanInvoiced = (id, inv) => { const d = find(id); if (!d) return; d.status = 'invoiced'; d.invoiceNo = inv.number; d.invoiceId = inv.id; C().persist(); };
 })();
