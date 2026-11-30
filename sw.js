@@ -1,5 +1,5 @@
 /* Hisably service worker – offline app shell + cached libraries */
-const CACHE = 'billaura-v83';
+const CACHE = 'billaura-v86';
 
 const LOCAL_ASSETS = [
   './',
@@ -18,7 +18,10 @@ const LOCAL_ASSETS = [
   './js/branches.js',
   './js/easy.js',
   './js/store.js',
+  './js/qrcode.min.js',
+  './js/itempick.js',
   './js/gatepass.js',
+  './js/challan.js',
   './js/license-config.js',
   './js/license.js',
   './js/app.js',

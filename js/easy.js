@@ -21,6 +21,8 @@
     box: '<path d="M21 16V8l-9-5-9 5v8l9 5z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
     exp: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
     ret: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+    gp: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    dc: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
     rep: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'
   };
   const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ''}</svg>`;
@@ -62,6 +64,7 @@
     html() {
       const tiles = [];
       if (can('receive_payment')) tiles.push(tile('money', 'Dues &amp; payments', 'data-view="payment-reminders"'));
+      if (can('sales')) { tiles.push(tile('gp', 'Gate pass', 'data-view="gp-list"')); tiles.push(tile('dc', 'Challan', 'data-view="dc-list"')); }
       if (can('purchases')) tiles.push(tile('box', 'Stock in', 'data-action="new-purchase"'));
       if (can('expenses')) tiles.push(tile('exp', 'Expense', 'data-action="add-expense"'));
       tiles.push(tile('ret', 'Return', 'data-view="returns"'));
@@ -81,7 +84,7 @@
     html() {
       const sec = (t, items) => `<div class="menu-card"><div class="menu-h">${t}</div>${items.filter(Boolean).join('')}</div>`;
       return `<div class="fade-in" style="padding:8px 0 24px">
-        ${sec('Sell', [row('sale', 'Sales &amp; bills', 'data-view="invoices"'), row('sale', 'Full invoice / quotation', 'data-view="create-invoice"'), row('users', 'Customers &amp; dues', 'data-view="customers"'), row('return', 'Return / Exchange', 'data-view="returns"'), row('print', 'Gate Pass', 'data-view="gp-list"'), row('store', 'Online store &amp; orders', 'data-view="online-store"')])}
+        ${sec('Sell', [row('sale', 'Sales &amp; bills', 'data-view="invoices"'), row('sale', 'Full invoice / quotation', 'data-view="create-invoice"'), row('users', 'Customers &amp; dues', 'data-view="customers"'), row('return', 'Return / Exchange', 'data-view="returns"'), row('print', 'Gate Pass', 'data-view="gp-list"'), row('docs', 'Delivery Challan', 'data-view="dc-list"'), row('store', 'Online store &amp; orders', 'data-view="online-store"')])}
         ${sec('Stock', [row('box', 'Items', 'data-view="products"'), row('cart', 'Stock in (purchases)', 'data-view="purchases"'), row('box', 'Low stock', 'data-view="low-stock"'), row('box', 'Fix stock (damage, count)', 'data-view="stock-adjust"')])}
         ${sec('Money', [row('wallet', 'Expenses', 'data-view="expenses"'), row('cash', 'Cash &amp; bank', 'data-view="cash-in-hand"'), row('report', 'Day book', 'data-view="daybook-detail"')])}
         ${sec('Reports', [row('report', 'Daily report', 'data-view="daily-report"'), row('report', 'Profit &amp; loss', 'data-view="profit-loss"'), row('report', 'All reports', 'data-view="reports"')])}

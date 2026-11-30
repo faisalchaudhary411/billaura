@@ -805,3 +805,17 @@ select, input, textarea, button { -webkit-tap-highlight-color: transparent; }
 .st-ph button{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:11px}
 .st-ph.add{border:1.5px dashed #b9bec9;color:#6b7280;font-size:22px;cursor:pointer;text-align:center}
 .st-ph.add small{font-size:10px;display:block;line-height:1}
+
+/* ---- item picker (gate pass / challan) ---- */
+.ip-bar{display:flex;gap:8px;align-items:center}.ip-bar .form-input{flex:1;min-width:0;margin:0}.ip-scan{flex:0 0 auto;white-space:nowrap;padding:10px 14px}
+.ip-res{border:1px solid var(--border);border-radius:12px;margin-top:8px;overflow:hidden;max-height:260px;overflow-y:auto;background:var(--surface)}
+.ip-hit{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer}.ip-hit:last-child{border-bottom:0}
+.ip-hit b{display:block;font-size:.9rem;word-break:break-word}.ip-hit small{color:var(--text-muted);font-size:.74rem}.ip-hit span{font-size:1.2rem;color:var(--primary);flex:0 0 auto}.ip-hit.new{background:rgba(0,0,0,.025)}
+.ip-new{margin:8px 0 4px}
+.ip-line{padding:10px 0;border-bottom:1px solid var(--border)}.ip-line:last-child{border-bottom:0}
+.ip-nm{font-weight:600;font-size:.92rem;word-break:break-word;margin-bottom:6px}.ip-nm em{font-style:normal;font-size:.66rem;background:#FEF3C7;color:#92400E;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+.ip-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ip-f{display:flex;align-items:center;gap:4px;font-size:.72rem;color:var(--text-muted)}
+.ip-f input{width:74px;height:32px;border:1px solid var(--border);border-radius:8px;padding:0 8px;background:var(--surface);color:inherit;font-size:.85rem}.ip-f.u input{width:62px}
+.ip-ctl .pz-q button{width:32px;height:32px}.ip-ctl .pz-q input{width:56px;height:32px}
+.ip-x{margin-left:auto;width:32px;height:32px;border:0;background:none;color:#EF1A3C;font-size:1rem;cursor:pointer}
+.ip-empty{color:var(--text-muted);font-size:.85rem;padding:12px 0;text-align:center}

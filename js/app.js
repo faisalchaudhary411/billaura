@@ -2239,6 +2239,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       persist();
       if (isRet) { toast('Return saved. Stock added back.'); setView('invoices'); openInvoiceDetail(inv); return; }
       if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices'); openInvoiceDetail(inv); return; }
+      if (from && from.challanId) { try { window.BillauraExt && BillauraExt.onChallanInvoiced && BillauraExt.onChallanInvoiced(from.challanId, inv); } catch (e) {} }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
       setView('invoices');
@@ -4338,7 +4339,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             <div class="summary-row"><span>${inv.docType === 'return' ? 'Credit left' : 'Due'}</span><span style="color:${due > 0 ? 'var(--danger)' : 'var(--success)'}">${settings.currency} ${money(due)}</span></div>
             ${extraPaid > 0.001 ? `<div class="summary-row"><span>Customer credit (you owe)</span><span style="color:var(--danger);font-weight:700">${settings.currency} ${money(extraPaid)}</span></div>` : ''}
 `}
-            <div class="summary-row"><span>Status</span><span class="font-semibold">${statusLabel}</span></div>
+            <div class="summary-row"><span>Status</span><span class="font-semibold">${statusLabel}</span></div>${(window.BillauraExt && BillauraExt.invExtra && BillauraExt.invExtra(inv)) || ''}
           </div>
           ${extraPaid > 0.001 ? `<button class="btn btn-outline btn-block mt-16" data-action="refund-credit" data-id="${inv.id}">Refund credit to customer</button><div class="text-sm text-secondary mt-8">Or pick this customer on a new sale and tick <b>Use customer credit</b>.</div>` : ''}
           ${isEst && !(inv.meta && inv.meta.convertedTo) ? `<button class="btn btn-primary btn-block mt-16" data-action="convert-estimate" data-id="${inv.id}">Convert to Invoice</button>` : ''}
@@ -5818,7 +5819,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const tabs = `<div class="vy-tabs"><button class="vy-tab ${homeTab === 'txn' ? 'active' : ''}" data-action="home-tab" data-tab="txn">Activity</button><button class="vy-tab ${homeTab === 'party' ? 'active' : ''}" data-action="home-tab" data-tab="party">Parties</button></div>`;
     const ql = (ic, label, attr, red) => `<button class="ql" ${attr}><div class="ql-ic ${red ? 'red' : ''}">${ico(ic)}</div><span>${label}</span></button>`;
     const quick = `<div class="sc-wrap"><div class="quick-links">
-      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
+      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('sales') ? ql('print', 'Gate Pass', 'data-view="gp-list"') + ql('docs', 'Challan', 'data-view="dc-list"') : ''}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
     let body = '';
     if (homeTab === 'txn') {
       const list = allTxns().filter(t => !q || t.name.toLowerCase().includes(q) || String(t.no).toLowerCase().includes(q)).slice(0, 60);
@@ -5866,7 +5867,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function openAddTxnSheet() {
     sheet(`<div class="sheet-grid">${sheetItem('sale', 'Sale', 'data-view="create-invoice"')}${sheetItem('cart', 'Purchase', 'data-action="new-purchase"')}
       ${sheetItem('cash', 'Payment-In', 'data-action="pay-in"')}${sheetItem('wallet', 'Payment-Out', 'data-action="pay-out"')}
-      ${sheetItem('docs', 'Sale Return', 'data-action="new-return"')}${sheetItem('report', 'Quotation', 'data-action="new-estimate" data-kind="quotation"')}${sheetItem('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"')}${sheetItem('report', 'Proforma', 'data-action="new-estimate" data-kind="proforma"')}${sheetItem('print', 'Gate Pass', 'data-view="gp-list"')}
+      ${sheetItem('docs', 'Sale Return', 'data-action="new-return"')}${sheetItem('report', 'Quotation', 'data-action="new-estimate" data-kind="quotation"')}${sheetItem('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"')}${sheetItem('report', 'Proforma', 'data-action="new-estimate" data-kind="proforma"')}${sheetItem('print', 'Gate Pass', 'data-view="gp-list"')}${sheetItem('docs', 'Delivery Challan', 'data-view="dc-list"')}
       ${sheetItem('wallet', 'Expense', 'data-action="add-expense"')}${sheetItem('chart', 'Other Income', 'data-view="other-income"')}${sheetItem('box', 'Stock Adjust', 'data-view="stock-adjust"')}</div>`, 'Add Transaction');
   }
   function openMoreSheet() {
@@ -5960,7 +5961,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return `<div class="fade-in" style="padding-bottom:20px">
       <div class="menu-card acct-card" style="margin-top:14px" data-action="open-account"><div class="acct-row"><div class="acct-av">${acctAvatar()}</div><div class="acct-txt"><div class="acct-name">${escapeHtml(_s.fullName || settings.businessName || 'My Account')}</div><div class="acct-sub">${escapeHtml(_s.email || 'Not signed in')} · ${escapeHtml(planLabel())}</div></div><svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div></div>
       <div class="menu-card"><div class="menu-h">My Business</div>
-        ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
+        ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
         ${tg('purchase', 'cart', 'Purchase')}${msub('purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment - Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"']])}
         ${mrow('wallet', 'Expenses', 'data-view="expenses"')}${mrow('users', 'Parties (Customers)', 'data-view="customers"')}${mrow('store', 'My Online Store', 'data-view="online-store"')}${mrow('report', 'Reports', 'data-view="reports"')}
         ${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>

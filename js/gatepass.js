@@ -28,6 +28,8 @@
     const pad = Math.max(0, 8 - g.lines.length);
     const empty = Array.from({ length: pad }, () => '<tr class="e"><td class="c">&nbsp;</td><td></td><td></td></tr>').join('');
     const totQty = r2(g.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
+    const qr = s.gpQr === false ? '' : qrSvg(`${g.number}|${fmtDate(g.date)} ${fmtTime(g.date)}|${g.lines.length} items|qty ${qtyTxt(totQty)}|${(s.businessName || '').slice(0, 30)}`, 84);
+    const outStamp = g.out ? `<div class="out">OUT · ${h(fmtTime(g.out))}</div>` : '';
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Gate Pass ${h(g.number)}</title><style>
 *{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;min-height:${Hh}px;padding:18px;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic','Noto Nastaliq Urdu',sans-serif;color:#111;font-size:13.5px}
 @page{size:A5;margin:0}.box{border:2px solid ${col};border-radius:10px;padding:16px 16px 12px;min-height:${Hh - 36}px;display:flex;flex-direction:column}
@@ -39,27 +41,39 @@ table{width:100%;border-collapse:collapse}th{background:${col};color:#fff;text-a
 td{padding:7px 8px;border-bottom:1px solid #cfd5e0;font-size:14.5px;vertical-align:top}tr.e td{height:31px}td.q{font-weight:700}td small{font-weight:400;color:#555}
 .tot{display:flex;justify-content:space-between;padding:8px 8px 0;font-weight:700}.note{margin-top:10px;border:1px dashed #9aa3b5;border-radius:8px;padding:7px 10px;font-size:13px}.note i{font-style:normal;color:#666;font-size:11px;display:block}
 .fill{flex:1}.sig{display:flex;gap:14px;margin-top:26px}.sig div{flex:1;border-top:1.5px solid #222;text-align:center;font-size:11.5px;padding-top:4px;color:#444}.sig b{display:block;color:#111;font-size:13px;min-height:16px}
+.qrb{width:84px;height:84px;margin-left:auto}.qrb svg{width:84px;height:84px}.out{position:absolute;right:26px;top:30px;border:3px solid #059669;color:#059669;font-weight:800;font-size:15px;padding:3px 10px;border-radius:6px;transform:rotate(-8deg);letter-spacing:.06em;background:#fff}.box{position:relative}.bt{display:flex;align-items:flex-end;gap:10px}.bt .sig{flex:1}
 .ft{margin-top:12px;text-align:center;font-size:11px;color:#666;border-top:1px solid #d6dbe6;padding-top:6px}.nt{text-align:center;font-size:11px;color:#b91c1c;margin-top:6px}
 </style></head><body><div class="box">
 <div class="hd">${logo}<div><div class="n">${h(s.businessName || 'My Business')}</div>${s.businessDesc ? `<div class="sm">${h(String(s.businessDesc).slice(0, 70))}</div>` : ''}${s.phone ? `<div class="sm">${h(s.phone)}</div>` : ''}</div></div>
 <div class="ttl"><span class="t">GATE PASS</span><span class="u">گیٹ پاس</span></div>
-<div class="meta"><div>No.<b>${h(g.number)}</b></div><div>Date<b>${h(fmtDate(g.date))}</b></div><div>Time<b>${h(fmtTime(g.date))}</b></div></div>
+${outStamp}<div class="meta"><div>No.<b>${h(g.number)}</b>${g.invoiceNo ? `<small style="color:#555">Invoice ${h(g.invoiceNo)}</small>` : ''}</div><div>Date<b>${h(fmtDate(g.date))}</b></div><div>Time<b>${h(fmtTime(g.date))}</b></div></div>
 <div class="who"><div><span class="l">Buyer / Party</span><br><b>${h(g.buyerName || '—')}</b>${g.buyerPhone ? `<br><small>${h(g.buyerPhone)}</small>` : ''}</div><div><span class="l">Seller</span><br><b>${h(s.businessName || '')}</b></div></div>
 <table><thead><tr><th class="c">#</th><th>Item</th><th class="q">Qty</th></tr></thead><tbody>${rows}${empty}</tbody></table>
 <div class="tot"><span>${g.lines.length} item${g.lines.length === 1 ? '' : 's'}</span><span>Total qty: ${h(qtyTxt(totQty))}</span></div>
 ${g.vehicle ? `<div class="note"><i>Vehicle / driver</i>${h(g.vehicle)}</div>` : ''}${g.note ? `<div class="note"><i>Note</i>${h(g.note)}</div>` : ''}
 <div class="fill"></div>
-<div class="sig"><div><b>${h(g.maker || '')}</b>Prepared by</div><div><b>&nbsp;</b>Gate / Checked by</div><div><b>&nbsp;</b>Received by</div></div>
+<div class="bt"><div class="sig"><div><b>${h(g.maker || '')}</b>Prepared by</div><div><b>${h(g.outBy || '')}</b>Gate / Checked by</div><div><b>&nbsp;</b>Received by</div></div>${qr ? `<div class="qrb">${qr}</div>` : ''}</div>
 ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
 </div></body></html>`;
     return { html, W, H: Hh };
   }
 
+  function qrSvg(text, px) {
+    try { if (!window.qrcode) return ''; const q = window.qrcode(0, 'M'); q.addData(String(text).replace(/[^\x20-\x7E]/g, '?')); q.make(); const n = q.getModuleCount(); return q.createSvgTag(Math.max(1, Math.floor(px / (n + 2))), 1); } catch (e) { return ''; }
+  }
+  E.qrSvg = qrSvg;
   const need = () => { if (!T()) { toast('Please refresh the page'); return false; } return true; };
   const find = id => arr().find(x => x.id === id);
   const fileBase = g => 'GatePass-' + g.number;
   function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); }
   async function toCanvas(g) { const r = await T().renderRaw(slipHTML(g), 2); return r.canvas; }
+  // shared by the Delivery Challan screen
+  E.slipTools = {
+    print: html => T().printHTML(html),
+    async pdf(b, name) { const r = await T().renderRaw(b, 2), cv = r.canvas, { jsPDF } = window.jspdf, mmW = 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
+    async image(b, name) { const r = await T().renderRaw(b, 2), blob = await new Promise(x => r.canvas.toBlob(x, 'image/png')), f = new File([blob], name + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } save(blob, f.name); },
+    fmtDate, fmtTime, qtyTxt
+  };
   function waText(g) {
     return `*GATE PASS ${g.number}*\n${S().businessName || ''}\n${fmtDate(g.date)} ${fmtTime(g.date)}\nBuyer: ${g.buyerName || '-'}\n\n` + g.lines.map((l, i) => `${i + 1}. ${l.name} × ${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''}`).join('\n') + (g.vehicle ? `\nVehicle: ${g.vehicle}` : '') + (g.note ? `\nNote: ${g.note}` : '') + `\nPrepared by: ${g.maker || '-'}`;
   }
@@ -73,7 +87,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       const list = arr().filter(g => !q || (g.buyerName || '').toLowerCase().includes(q) || (g.number || '').toLowerCase().includes(q) || g.lines.some(l => l.name.toLowerCase().includes(q)));
       return `<div class="fade-in" style="padding:12px 16px 40px"><input class="search-input" id="gpQ" data-in="gp-q" type="search" placeholder="Search buyer, number or item…" value="${h(Q)}" autocomplete="off">
         <button class="btn btn-primary btn-block" style="margin:10px 0" data-action="gp-new">+ New Gate Pass</button>
-        ${list.length ? list.map(g => `<div class="list-row" data-action="gp-open" data-id="${g.id}"><div class="list-row-left"><div><div class="list-row-label">${h(g.number)} · ${h(g.buyerName || 'No buyer')}</div><div class="text-sm text-secondary">${h(fmtDate(g.date))} ${h(fmtTime(g.date))} · ${g.lines.length} item${g.lines.length === 1 ? '' : 's'}${g.maker ? ' · by ' + h(g.maker) : ''}</div></div></div><span class="chev">›</span></div>`).join('') : '<div class="doc-empty" style="padding:24px">No gate passes yet. A gate pass lists the goods leaving your shop — quantities only, no prices.</div>'}</div>`;
+        ${list.length ? list.map(g => `<div class="list-row" data-action="gp-open" data-id="${g.id}"><div class="list-row-left"><div><div class="list-row-label">${h(g.number)} · ${h(g.buyerName || 'No buyer')}</div><div class="text-sm text-secondary">${h(fmtDate(g.date))} ${h(fmtTime(g.date))} · ${g.lines.length} item${g.lines.length === 1 ? '' : 's'}${g.invoiceNo ? ' · ' + h(g.invoiceNo) : ''}</div></div></div><span class="list-item-badge ${g.out ? 'badge-ok' : 'badge-low'}">${g.out ? 'Out ' + h(fmtTime(g.out)) : 'Pending'}</span></div>`).join('') : '<div class="doc-empty" style="padding:24px">No gate passes yet. A gate pass lists the goods leaving your shop — quantities only, no prices.</div>'}</div>`;
     }
   };
   E.inputs['gp-q'] = el => { Q = el.value; const keep = el.selectionStart; H().redraw(); const n = document.getElementById('gpQ'); if (n) { n.focus(); try { n.setSelectionRange(keep, keep); } catch (e) {} } };
@@ -81,6 +95,8 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   A['gp-new'] = () => { GP = blank(); H().go('gp-edit'); };
   A['gp-from-inv'] = t => {
     const inv = C().invoices.find(x => x.id === t.dataset.id); if (!inv) return;
+    const ex = arr().find(x => x.invoiceNo === inv.number);
+    if (ex) { C().closeModal(); toast('Gate pass ' + ex.number + ' already made for this invoice'); setTimeout(() => A['gp-open']({ dataset: { id: ex.id } }), 250); return; }
     GP = blank(); GP.buyerName = inv.customerName || ''; GP.buyerPhone = inv.customerPhone || ''; GP.invoiceNo = inv.number;
     GP.lines = (inv.items || []).filter(it => (Number(it.qty) || 0) > 0).map(it => { const p = C().products.find(x => x.id === it.productId); return { name: it.name, qty: it.qty, unit: (p && p.unit) || it.unit || '' }; });
     C().closeModal(); H().go('gp-edit');
@@ -88,10 +104,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
 
   // ---------- edit ----------
   const keep = () => { if (!GP) return; GP.buyerName = val('gpBuyer'); GP.buyerPhone = val('gpPh'); GP.maker = val('gpMaker'); GP.vehicle = val('gpVeh'); GP.note = val('gpNote'); };
-  function linesHTML() {
-    return GP.lines.length ? GP.lines.map((l, i) => `<div class="pz-line"><div class="pz-ln"><b>${h(l.name)}</b>${l.unit ? `<small>${h(l.unit)}</small>` : ''}</div><div class="pz-q"><button type="button" data-action="gp-dec" data-i="${i}">−</button><input type="number" min="0" step="any" value="${h(qtyTxt(l.qty))}" data-in="gp-qty" data-i="${i}" inputmode="decimal"><button type="button" data-action="gp-inc" data-i="${i}">+</button></div><button type="button" class="icon-btn" data-action="gp-rm" data-i="${i}" aria-label="Remove">✕</button></div>`).join('') : '<div class="text-sm text-secondary" style="padding:8px 0">Search an item above, or type a custom item and tap Add.</div>';
-  }
-  const redrawLines = () => { const a = document.getElementById('gpLines'); if (a) a.innerHTML = linesHTML(); };
+  const PK = E.itemPicker({ p: 'gp', doc: () => GP, keep: () => keep(), priceOn: () => false, change: () => { const c = document.getElementById('gpCnt'); if (c) c.textContent = GP.lines.length; } });
   E.views['gp-edit'] = {
     title: () => GP && GP.id ? 'Edit ' + GP.number : 'New Gate Pass', perm: 'sales',
     html() {
@@ -100,27 +113,14 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       return `<div class="fade-in" style="padding:12px 16px 100px">
         <div class="doc-card"><div class="text-sm text-secondary">Seller: <b>${h(s.businessName || 'My Business')}</b> (from your profile) · ${preview}</div></div>
         <div class="doc-card"><label class="form-label">Buyer name</label><input class="form-input" id="gpBuyer" list="gpBuyerL" value="${h(GP.buyerName)}" placeholder="Name of the party taking the goods" data-in="gp-buyer" autocomplete="off"><datalist id="gpBuyerL">${C().customers.slice(0, 400).map(x => `<option value="${h(x.name)}">`).join('')}</datalist>
-          <div class="form-row" style="margin-top:8px"><div class="form-group"><label class="form-label">Buyer phone (optional)</label><input class="form-input" id="gpPh" type="tel" value="${h(GP.buyerPhone)}"></div><div class="form-group"><label class="form-label">Gate pass made by</label><input class="form-input" id="gpMaker" value="${h(GP.maker)}" placeholder="Your / staff name" maxlength="40"></div></div></div>
-        <div class="doc-card"><div class="doc-label">Items (quantity only – no prices)</div><input class="search-input" id="gpItemQ" data-in="gp-item-q" type="search" placeholder="Search item to add…" autocomplete="off"><div id="gpRes"></div><div id="gpLines">${linesHTML()}</div></div>
+          <div class="form-group" style="margin-top:10px"><label class="form-label">Phone (optional)</label><input class="form-input" id="gpPh" type="tel" inputmode="tel" value="${h(GP.buyerPhone)}"></div>
+          <div class="form-group" style="margin-top:10px"><label class="form-label">Gate pass made by</label><input class="form-input" id="gpMaker" value="${h(GP.maker)}" placeholder="Your / staff name" maxlength="40"></div></div>
+        <div class="doc-card"><div class="doc-label">Items (quantity only – no prices)</div>${PK.html()}</div>
         <div class="doc-card"><input class="form-input" id="gpVeh" placeholder="Vehicle / driver (optional)" value="${h(GP.vehicle)}" maxlength="60"><input class="form-input" id="gpNote" style="margin-top:8px" placeholder="Note (optional)" value="${h(GP.note)}" maxlength="140"></div>
         <div class="pos-cart"><div class="pos-cart-info"><span>Items</span><strong id="gpCnt">${GP.lines.length}</strong></div><button class="btn btn-primary" data-action="gp-save">Save gate pass</button></div></div>`;
     }
   };
   E.inputs['gp-buyer'] = el => { const c = C().customers.find(x => (x.name || '').toLowerCase() === el.value.trim().toLowerCase()); if (c) { const ph = document.getElementById('gpPh'); if (ph && !ph.value) ph.value = c.phone || ''; } };
-  E.inputs['gp-item-q'] = el => {
-    const q = el.value.trim().toLowerCase(), r = document.getElementById('gpRes'); if (!r) return; if (!q) { r.innerHTML = ''; return; }
-    const hits = C().products.filter(p => p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q).slice(0, 6);
-    r.innerHTML = hits.map(p => `<div class="list-row" data-action="gp-add" data-id="${p.id}"><div class="list-row-left"><div class="list-row-label">${h(p.name)}</div></div><span>+</span></div>`).join('')
-      + `<div class="list-row" data-action="gp-add-custom"><div class="list-row-left"><div class="list-row-label">Add “${h(el.value.trim())}” as a custom item</div></div><span>+</span></div>`;
-  };
-  const clearSearch = () => { const q = document.getElementById('gpItemQ'); if (q) q.value = ''; const r = document.getElementById('gpRes'); if (r) r.innerHTML = ''; };
-  const cnt = () => { const c = document.getElementById('gpCnt'); if (c) c.textContent = GP.lines.length; };
-  A['gp-add'] = t => { const p = C().products.find(x => x.id === t.dataset.id); if (!p) return; keep(); const l = GP.lines.find(x => x.productId === p.id); if (l) l.qty = r2(l.qty + 1); else GP.lines.push({ productId: p.id, name: p.name, qty: 1, unit: p.unit || '' }); clearSearch(); redrawLines(); cnt(); };
-  A['gp-add-custom'] = () => { const name = val('gpItemQ').trim(); if (!name) return; keep(); GP.lines.push({ name, qty: 1, unit: '' }); clearSearch(); redrawLines(); cnt(); };
-  E.inputs['gp-qty'] = el => { GP.lines[+el.dataset.i].qty = Math.max(0, parseFloat(el.value) || 0); };
-  A['gp-inc'] = t => { keep(); const l = GP.lines[+t.dataset.i]; l.qty = r2((Number(l.qty) || 0) + 1); redrawLines(); };
-  A['gp-dec'] = t => { keep(); const l = GP.lines[+t.dataset.i]; l.qty = Math.max(0, r2((Number(l.qty) || 0) - 1)); redrawLines(); };
-  A['gp-rm'] = t => { keep(); GP.lines.splice(+t.dataset.i, 1); redrawLines(); cnt(); };
   A['gp-save'] = () => {
     keep(); GP.lines = GP.lines.filter(l => (Number(l.qty) || 0) > 0);
     if (!GP.lines.length) return toast('Add at least one item');
@@ -138,10 +138,15 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     const g = find(t.dataset.id); if (!g) return;
     H().modal(h(g.number), `<div class="modal-body"><div class="text-sm text-secondary">${h(g.buyerName)} · ${h(fmtDate(g.date))} ${h(fmtTime(g.date))}${g.maker ? ' · by ' + h(g.maker) : ''}</div>
       <div class="doc-card" style="margin:10px 0">${g.lines.map(l => `<div class="tot-row"><span>${h(l.name)}</span><b>${h(qtyTxt(l.qty))}${l.unit ? ' ' + h(l.unit) : ''}</b></div>`).join('')}</div>
-      <div class="form-row"><button class="btn btn-primary" data-action="gp-print" data-id="${g.id}">Print</button><button class="btn btn-outline" data-action="gp-pdf" data-id="${g.id}">PDF</button></div>
+      ${g.out ? `<div class="doc-card" style="margin:0 0 8px"><b style="color:#059669">Out ✓</b> ${h(fmtDate(g.out))} ${h(fmtTime(g.out))}${g.outBy ? ' · ' + h(g.outBy) : ''} <a data-action="gp-unout" data-id="${g.id}" style="float:right;font-size:12px">Undo</a></div>` : `<button class="btn btn-primary btn-block" style="margin-bottom:8px" data-action="gp-out" data-id="${g.id}">Mark goods OUT (gate)</button>`}
+      <div class="form-row"><button class="btn btn-outline" data-action="gp-print" data-id="${g.id}">Print</button><button class="btn btn-outline" data-action="gp-pdf" data-id="${g.id}">PDF</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-outline" data-action="gp-img" data-id="${g.id}">Image</button><button class="btn btn-outline" data-action="gp-wa" data-id="${g.id}">WhatsApp</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-secondary" data-action="gp-edit-go" data-id="${g.id}">Edit</button><button class="btn btn-secondary" data-action="gp-del" data-id="${g.id}"><span style="color:#EF1A3C">Delete</span></button></div></div>`);
   };
+  A['gp-out'] = t => { const g = find(t.dataset.id); if (!g) return; g.out = new Date().toISOString(); g.outBy = C().isStaff() ? C().staffName() : (S().gpMaker || S().ownerName || ''); C().persist(); toast(g.number + ' marked OUT'); C().closeModal(); H().redraw(); setTimeout(() => A['gp-open']({ dataset: { id: g.id } }), 250); };
+  A['gp-unout'] = t => { const g = find(t.dataset.id); if (!g) return; delete g.out; delete g.outBy; C().persist(); C().closeModal(); H().redraw(); setTimeout(() => A['gp-open']({ dataset: { id: g.id } }), 250); };
+  // shown inside an invoice's detail screen
+  E.invExtra = inv => { const g = arr().find(x => x.invoiceNo === inv.number); return g ? `<div class="summary-row"><span>Gate pass</span><span class="font-semibold">${h(g.number)} · ${g.out ? 'Out ' + h(fmtTime(g.out)) : 'Pending'}</span></div>` : ''; };
   A['gp-print'] = t => { const g = find(t.dataset.id); if (g && need()) T().printHTML(slipHTML(g).html).catch(() => toast('Print failed')); };
   A['gp-pdf'] = async t => {
     const g = find(t.dataset.id); if (!g || !need()) return; toast('Making PDF…');
