@@ -79,13 +79,13 @@
 
   // ---------------- Menu / alerts / init ----------------
   E.menuCard = function () {
-    const items = [['sale', 'Quick Sale (POS)', 'data-view="pos"'], ['cash', 'Shift & Cash Drawer', 'data-view="shift"'], ['return', 'Return / Exchange', 'data-view="returns"'], ['report', 'Daily Closing Report', 'data-view="daily-report"'], ['cart', 'Buy Today List', 'data-view="buy-today"'], ['cart', 'Purchase Orders & GRN', 'data-view="po-list"'], ['box', 'Stock Count', 'data-view="stock-count"'], ['box', 'Expiry & Batches', 'data-view="expiry"'], ['sync', 'Backup & Restore', 'data-view="backup"'], ['store', 'Branches & Head Office', 'data-view="branches"'], ['box', 'Stock Transfers', 'data-view="transfers"'], ['report', 'Audit Log', 'data-view="audit"']];
+    const items = [['sale', 'Quick Sale (POS)', 'data-view="pos"'], ['cash', 'Shift & Cash Drawer', 'data-view="shift"'], ['return', 'Return / Exchange', 'data-view="returns"'], ['print', 'Gate Pass', 'data-view="gp-list"'], ['report', 'Daily Closing Report', 'data-view="daily-report"'], ['cart', 'Buy Today List', 'data-view="buy-today"'], ['cart', 'Purchase Orders & GRN', 'data-view="po-list"'], ['box', 'Stock Count', 'data-view="stock-count"'], ['box', 'Expiry & Batches', 'data-view="expiry"'], ['sync', 'Backup & Restore', 'data-view="backup"'], ['store', 'Branches & Head Office', 'data-view="branches"'], ['box', 'Stock Transfers', 'data-view="transfers"'], ['report', 'Audit Log', 'data-view="audit"']];
     return `<div class="menu-card"><div class="menu-h">Counter Pack</div>${items.map(i => row(i[0], i[1], i[2])).join('')}</div>`;
   };
   E.staffRows = function () {
     const r = [], c = C();
     if (c.can('sales')) { r.push(['Quick Sale (POS)', 'data-view="pos"']); r.push(['Shift & cash drawer', 'data-view="shift"']); }
-    if (c.can('returns')) r.push(['Return / Exchange', 'data-view="returns"']);
+    if (c.can('returns')) r.push(['Return / Exchange', 'data-view="returns"']); if (c.can('sales')) r.push(['Gate pass', 'data-view="gp-list"']);
     if (c.can('reports')) r.push(['Daily closing report', 'data-view="daily-report"']);
     if (c.can('purchases')) { r.push(['Buy today list', 'data-view="buy-today"']); r.push(['Purchase orders', 'data-view="po-list"']); }
     if (c.can('items_edit')) { r.push(['Stock transfers', 'data-view="transfers"']); r.push(['Stock count', 'data-view="stock-count"']); r.push(['Expiry & batches', 'data-view="expiry"']); }

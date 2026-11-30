@@ -187,7 +187,9 @@
 
   // Document kinds: 'sale' (default), 'return' (credit note, reverses a sale), 'estimate' (no effect on books)
   function docSign(inv) { return inv.docType === 'return' ? -1 : (inv.docType === 'estimate' ? 0 : 1); }
-  function docWord(inv) { return inv.docType === 'return' ? 'Credit Note' : (inv.docType === 'estimate' ? 'Quotation' : 'Invoice'); }
+  const EST = { quotation: { k: 'quotation', w: 'Quotation', pre: 'QT', short: 'Quote' }, order: { k: 'order', w: 'Sale Order', pre: 'SO', short: 'Order' }, proforma: { k: 'proforma', w: 'Proforma Invoice', pre: 'PI', short: 'Proforma' } };
+  function estOf(x) { const k = x && (x.kind || (x.meta && x.meta.kind)); return EST[k] || EST.quotation; }
+  function docWord(inv) { return inv.docType === 'return' ? 'Credit Note' : (inv.docType === 'estimate' ? estOf(inv).w : 'Invoice'); }
   function nextDocNumber(prefix) {
     let mx = 1000;
     invoices.forEach(i => {
@@ -605,7 +607,7 @@
         right.innerHTML = `<button class="icon-btn" data-action="new-purchase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>`;
         content.innerHTML = viewPurchases();
       },
-      'create-invoice': () => { title.textContent = (docCtx.type === 'purchase' ? 'New Purchase' : docCtx.type === 'return' ? 'Sale Return' : docCtx.type === 'estimate' ? 'New Quotation' : 'Sale'); content.innerHTML = viewCreateInvoice(); bindCreateInvoice(); },
+      'create-invoice': () => { title.textContent = (docCtx.type === 'purchase' ? 'New Purchase' : docCtx.type === 'return' ? 'Sale Return' : docCtx.type === 'estimate' ? 'New ' + estOf(docCtx).w : 'Sale'); content.innerHTML = viewCreateInvoice(); bindCreateInvoice(); },
       more: () => { title.textContent = 'Menu'; content.innerHTML = viewMore(); },
       settings: () => { title.textContent = 'Settings'; content.innerHTML = viewSettings(); },
       'business-profile': () => { title.textContent = 'Business Profile'; content.innerHTML = viewBusinessProfile(); },
@@ -873,12 +875,12 @@
     if (invoices.length === 0) {
       return emptyState('invoice', 'No invoices yet', 'Create invoices for customers and track sales.', 'Create Invoice', 'create-invoice');
     }
-    const kinds = [['all', 'All'], ['sale', 'Sales'], ['estimate', 'Quotes'], ['return', 'Returns']];
+    const kinds = [['all', 'All'], ['sale', 'Sales'], ['estimate', 'Quotes & Orders'], ['return', 'Returns']];
     const list = invoices.filter(i => invFilter === 'all' || (i.docType || 'sale') === invFilter)
       .sort((a, b) => new Date(b.date) - new Date(a.date));
     return `<div class="fade-in">
       <div class="cat-chips">${kinds.map(k => `<button class="cat-chip${invFilter === k[0] ? ' active' : ''}" data-action="inv-filter" data-kind="${k[0]}">${k[1]}</button>`).join('')}
-        <button class="cat-chip" data-action="new-estimate">+ Quotation</button><button class="cat-chip" data-action="new-return">+ Sale Return</button></div>
+        <button class="cat-chip" data-action="new-estimate" data-kind="quotation">+ Quotation</button><button class="cat-chip" data-action="new-estimate" data-kind="order">+ Sale Order</button><button class="cat-chip" data-action="new-estimate" data-kind="proforma">+ Proforma</button><button class="cat-chip" data-action="new-return">+ Sale Return</button></div>
       ${list.length ? `<div class="list">${list.map(inv => listInvoice(inv)).join('')}</div>` : '<div class="doc-empty">Nothing here yet</div>'}
     </div>`;
   }
@@ -889,7 +891,7 @@
     const isRet = inv.docType === 'return';
     let badge = '';
     if (inv.docType === 'estimate') {
-      badge = inv.meta && inv.meta.convertedTo ? `<span class="list-item-badge badge-ok">Invoiced · ${escapeHtml(inv.meta.convertedTo)}</span>` : '<span class="list-item-badge badge-low">Quotation</span>';
+      badge = inv.meta && inv.meta.convertedTo ? `<span class="list-item-badge badge-ok">Invoiced · ${escapeHtml(inv.meta.convertedTo)}</span>` : `<span class="list-item-badge badge-low">${estOf(inv).w}</span>`;
     } else if (isRet) {
       badge = paid >= inv.total ? '<span class="list-item-badge badge-ok">Refunded</span>'
         : `<span class="list-item-badge badge-low">Credit · ${settings.currency} ${money(Math.max(0, inv.total - paid))}</span>`;
@@ -905,7 +907,7 @@
       <div class="list-item-icon">${initials(inv.customerName || 'C')}</div>
       <div class="list-item-body">
         <div class="list-item-title">${escapeHtml(inv.customerName || 'Walk-in Customer')}</div>
-        <div class="list-item-sub">${isRet ? 'Return ' : (inv.docType === 'estimate' ? 'Quote ' : '#')}${escapeHtml(inv.number)} · ${formatDate(inv.date)} · ${inv.items.length} item${inv.items.length !== 1 ? 's' : ''}</div>
+        <div class="list-item-sub">${isRet ? 'Return ' : (inv.docType === 'estimate' ? estOf(inv).short + ' ' : '#')}${escapeHtml(inv.number)} · ${formatDate(inv.date)} · ${inv.items.length} item${inv.items.length !== 1 ? 's' : ''}</div>
         ${badge}
       </div>
       <div class="list-item-right"><div class="list-item-price"${isRet ? ' style="color:var(--danger)"' : ''}>${isRet ? '−' : ''}${settings.currency} ${money(inv.total)}</div></div>
@@ -1791,8 +1793,8 @@
     const isEst = docCtx.type === 'estimate';
     const isPur = docCtx.type === 'purchase';
     const ref = docCtx.ref;
-    const numLabel = isPur ? 'Purchase No.' : isRet ? 'Credit Note No.' : (isEst ? 'Quotation No.' : 'Invoice No.');
-    const numText = isPur ? nextPurNumber() : isRet ? nextDocNumber('CN') : (isEst ? nextDocNumber('QT') : `${settings.invoicePrefix || 'INV'}-${invoiceCounter}`);
+    const numLabel = isPur ? 'Purchase No.' : isRet ? 'Credit Note No.' : (isEst ? estOf(docCtx).w + ' No.' : 'Invoice No.');
+    const numText = isPur ? nextPurNumber() : isRet ? nextDocNumber('CN') : (isEst ? nextDocNumber(estOf(docCtx).pre) : `${settings.invoicePrefix || 'INV'}-${invoiceCounter}`);
     const supplierOptions = [{ value: '', label: 'Select supplier' }, ...suppliers.map(sp => {
       const sb = supplierBalance(sp);
       return { value: sp.id, label: sp.name + (sp.phone ? ' · ' + sp.phone : '') + (sb.due > 0 ? ` · You owe ${settings.currency} ${money(sb.due)}` : '') };
@@ -1874,7 +1876,7 @@
         <div class="save-bar" id="saveBar">
           <div><div class="doc-label" style="margin:0">Total</div><div class="save-total" id="saveTotal">${escapeHtml(cur)} 0</div></div>
           ${isSaleDoc ? '<button type="submit" class="btn btn-outline vs-share" id="shareSaveBtn" data-share="1" disabled>Share</button>' : ''}
-          <button type="submit" class="btn btn-primary" id="createInvoiceBtn" disabled>${isPur ? 'Save Purchase' : isRet ? 'Save Return' : (isEst ? 'Save Quotation' : 'Save')}</button>
+          <button type="submit" class="btn btn-primary" id="createInvoiceBtn" disabled>${isPur ? 'Save Purchase' : isRet ? 'Save Return' : (isEst ? 'Save ' + estOf(docCtx).w : 'Save')}</button>
         </div>
       </form>
     </div>`;
@@ -1889,6 +1891,7 @@
     const ref = docCtx.ref || null;
     const from = docCtx.from || null;          // quotation being converted to an invoice
     const preLines = docCtx.posLines || null;
+    const estK = estOf(docCtx);
     docCtx = {};                              // consumed: next visit starts a normal invoice
     const lines = [];                         // { productId, name, price, cost, qty }
     const st = { discType: 'amt', taxType: 'pct', mode: 'Cash' };
@@ -2179,7 +2182,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const nowIso = new Date().toISOString();
       const pick = fd.get('docDate');
       const dateIso = (pick && pick !== nowIso.slice(0, 10)) ? new Date(pick + 'T12:00:00').toISOString() : nowIso;
-      const invNumber = isRet ? nextDocNumber('CN') : isEst ? nextDocNumber('QT') : `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`;
+      const invNumber = isRet ? nextDocNumber('CN') : isEst ? nextDocNumber(estK.pre) : `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`;
       const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, custom: l.custom ? true : undefined }));
       if (!isEst) items.forEach(it => {
         const p = products.find(x => x.id === it.productId);
@@ -2209,7 +2212,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         roundOff: c.roundOff, paymentMode: paidAmount > 0 ? st.mode : ''
       };
       if (isRet && ref) { meta.refId = ref.id; meta.refNumber = ref.number; }
-      if (isEst) { const vu = fd.get('validUntil'); if (vu) meta.validUntil = vu; }
+      if (isEst) { const vu = fd.get('validUntil'); if (vu) meta.validUntil = vu; meta.kind = estK.k; }
       if (isStaff()) meta.by = staffName();
       try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(meta); } catch (e) {}
       if (!isPur) {
@@ -2235,7 +2238,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       window._docSaved = true;
       persist();
       if (isRet) { toast('Return saved. Stock added back.'); setView('invoices'); openInvoiceDetail(inv); return; }
-      if (isEst) { toast('Quotation saved'); invFilter = 'estimate'; setView('invoices'); openInvoiceDetail(inv); return; }
+      if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices'); openInvoiceDetail(inv); return; }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
       setView('invoices');
@@ -4367,7 +4370,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function generatePDF(inv) {
     if (!tplOK()) return;
     toast('Preparing PDF…');
-    BillauraTemplates.pdf(inv, tplCtx(), {}, `${(inv.docType==='estimate'?'Quotation':'Invoice')}-${inv.number}.pdf`).then(() => toast('PDF downloaded')).catch(e => { console.error(e); toast('PDF failed – try Print'); });
+    BillauraTemplates.pdf(inv, tplCtx(), {}, `${(inv.docType==='estimate'?estOf(inv).w.replace(/ /g,'-'):'Invoice')}-${inv.number}.pdf`).then(() => toast('PDF downloaded')).catch(e => { console.error(e); toast('PDF failed – try Print'); });
   }
   function generatePDFOld(inv) {
     const { jsPDF } = window.jspdf;
@@ -4375,7 +4378,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const W = 210, m = 16;
     const paid = inv.paidAmount || 0;
     const due = Math.max(0, (inv.total || 0) - paid);
-    const statusText = inv.docType === 'estimate' ? 'QUOTE' : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
+    const statusText = inv.docType === 'estimate' ? estOf(inv).short.toUpperCase() : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
     let y = 0;
 
     // Header (theme: filled band or clean line)
@@ -4600,7 +4603,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   async function shareInvoiceImageOld(inv) {
     const paid = inv.paidAmount || 0;
     const due = Math.max(0, (inv.total || 0) - paid);
-    const statusText = inv.docType === 'estimate' ? 'QUOTE' : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
+    const statusText = inv.docType === 'estimate' ? estOf(inv).short.toUpperCase() : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
     const statusColor = due <= 0 ? '#10B981' : (paid > 0 ? '#F59E0B' : '#EF4444');
 
     const TH = HisablyReceipt.themeOf(settings), bandT = TH.style === 'band';
@@ -5863,7 +5866,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function openAddTxnSheet() {
     sheet(`<div class="sheet-grid">${sheetItem('sale', 'Sale', 'data-view="create-invoice"')}${sheetItem('cart', 'Purchase', 'data-action="new-purchase"')}
       ${sheetItem('cash', 'Payment-In', 'data-action="pay-in"')}${sheetItem('wallet', 'Payment-Out', 'data-action="pay-out"')}
-      ${sheetItem('docs', 'Sale Return', 'data-action="new-return"')}${sheetItem('report', 'Estimate', 'data-action="new-estimate"')}
+      ${sheetItem('docs', 'Sale Return', 'data-action="new-return"')}${sheetItem('report', 'Quotation', 'data-action="new-estimate" data-kind="quotation"')}${sheetItem('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"')}${sheetItem('report', 'Proforma', 'data-action="new-estimate" data-kind="proforma"')}${sheetItem('print', 'Gate Pass', 'data-view="gp-list"')}
       ${sheetItem('wallet', 'Expense', 'data-action="add-expense"')}${sheetItem('chart', 'Other Income', 'data-view="other-income"')}${sheetItem('box', 'Stock Adjust', 'data-view="stock-adjust"')}</div>`, 'Add Transaction');
   }
   function openMoreSheet() {
@@ -5876,7 +5879,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const isSale = (inv.docType || 'sale') === 'sale';
     const due = Math.max(0, (inv.total || 0) - (inv.paidAmount || 0));
     const b = (a, l) => `<button data-action="${a}" data-id="${inv.id}">${l}</button>`;
-    sheet(`<div class="sheet-list">${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 ? b('quick-receive', 'Receive Payment') : ''}${isSale ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
+    sheet(`<div class="sheet-list">${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 ? b('quick-receive', 'Receive Payment') : ''}${isSale ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
   }
   function openShareSheet(inv) {
     const b = (a, ic, l) => `<button class="ql" data-action="${a}" data-id="${inv.id}"><div class="ql-ic" style="background:#EEF3FA">${ico(ic)}</div><span>${l}</span></button>`;
@@ -5957,7 +5960,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return `<div class="fade-in" style="padding-bottom:20px">
       <div class="menu-card acct-card" style="margin-top:14px" data-action="open-account"><div class="acct-row"><div class="acct-av">${acctAvatar()}</div><div class="acct-txt"><div class="acct-name">${escapeHtml(_s.fullName || settings.businessName || 'My Account')}</div><div class="acct-sub">${escapeHtml(_s.email || 'Not signed in')} · ${escapeHtml(planLabel())}</div></div><svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div></div>
       <div class="menu-card"><div class="menu-h">My Business</div>
-        ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
+        ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
         ${tg('purchase', 'cart', 'Purchase')}${msub('purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment - Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"']])}
         ${mrow('wallet', 'Expenses', 'data-view="expenses"')}${mrow('users', 'Parties (Customers)', 'data-view="customers"')}${mrow('store', 'My Online Store', 'data-view="online-store"')}${mrow('report', 'Reports', 'data-view="reports"')}
         ${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
@@ -6836,7 +6839,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       }
       case 'view-supplier': { const sp = suppliers.find(x => x.id === id); if (sp) openSupplierDetail(sp); break; }
       case 'pay-supplier': { const sp = suppliers.find(x => x.id === id); if (sp) openPaySupplierModal(sp); break; }
-      case 'new-estimate': docCtx = { type: 'estimate' }; closeModal(); setView('create-invoice'); break;
+      case 'new-estimate': docCtx = { type: 'estimate', kind: (t.dataset && t.dataset.kind) || 'quotation' }; closeModal(); setView('create-invoice'); break;
       case 'convert-estimate': {
         const q = invoices.find(x => x.id === id);
         if (q) { docCtx = { type: 'sale', from: q }; closeModal(); setView('create-invoice'); }
@@ -7206,7 +7209,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'duplicate-invoice': {
         const inv = invoices.find(x => x.id === id);
         if (!inv || !inv.items || !inv.items.length) { toast('Nothing to duplicate'); break; }
-        docCtx = { type: inv.docType === 'estimate' ? 'estimate' : 'sale', posLines: inv.items.map(it => ({ productId: it.productId, name: it.name, price: it.price, cost: it.cost||0, qty: it.qty, custom: it.custom })) };
+        docCtx = { type: inv.docType === 'estimate' ? 'estimate' : 'sale', kind: inv.docType === 'estimate' ? estOf(inv).k : undefined, posLines: inv.items.map(it => ({ productId: it.productId, name: it.name, price: it.price, cost: it.cost||0, qty: it.qty, custom: it.custom })) };
         closeModal();
         setView('create-invoice');
         toast('Duplicated – review and save');

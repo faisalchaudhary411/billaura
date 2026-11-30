@@ -51,7 +51,7 @@
   function docTitle(inv, o) {
     if (o.deliveryNote) return 'Delivery Note';
     if (inv.docType === 'return') return 'Credit Note';
-    if (inv.docType === 'estimate') return 'Quotation';
+    if (inv.docType === 'estimate') return ({ order: 'Sale Order', proforma: 'Proforma Invoice' }[(inv.meta || {}).kind] || 'Quotation');
     return flag(inv._s || {}, 'x', true) && inv.__tax ? 'Tax Invoice' : 'Invoice';
   }
 
@@ -71,9 +71,10 @@
     const m = inv.meta || {};
     const paid = Number(inv.paidAmount) || 0, total = Number(inv.total) || 0, due = Math.max(0, total - paid);
     const isEst = inv.docType === 'estimate', isRet = inv.docType === 'return';
-    const title = o.deliveryNote ? 'Delivery Note' : isRet ? 'Credit Note' : isEst ? 'Quotation' : 'Invoice';
-    const status = isEst ? 'QUOTATION' : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
-    const stColor = status === 'PAID' ? '#059669' : status === 'PARTIAL' ? '#d97706' : status === 'QUOTATION' ? '#6B7280' : '#dc2626';
+    const EW = ({ order: 'Sale Order', proforma: 'Proforma Invoice' }[m.kind] || 'Quotation');
+    const title = o.deliveryNote ? 'Delivery Note' : isRet ? 'Credit Note' : isEst ? EW : 'Invoice';
+    const status = isEst ? EW.toUpperCase() : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
+    const stColor = status === 'PAID' ? '#059669' : status === 'PARTIAL' ? '#d97706' : isEst ? '#6B7280' : '#dc2626';
     const prods = ctx.products || [];
     const items = (inv.items || []).map(it => {
       const p = prods.find(x => x.id === it.productId) || {};
@@ -197,7 +198,7 @@ tr{break-inside:avoid}thead{display:table-header-group}
 .two{display:flex}.two>div{flex:1;padding:9px 12px}.two>div+div{border-left:1.5px solid #222}
 table th{border:1px solid #222;background:#f1f1f1;color:#111}table td{border:1px solid #444}table{border-top:1.5px solid #222}
 .bottom{margin:0;padding:10px 12px;border-top:1.5px solid #222;gap:18px}.grand{background:#f1f1f1;color:#111;border-radius:0}.sig{padding:0 12px 12px;margin-top:10px}.rb{padding:0 12px}`;
-        head = `<div class="wrap"><div class="hd">${brand}</div><div class="ttl">${(isEst ? 'QUOTATION' : o.deliveryNote ? 'DELIVERY NOTE' : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div>
+        head = `<div class="wrap"><div class="hd">${brand}</div><div class="ttl">${(isEst ? EW.toUpperCase() : o.deliveryNote ? 'DELIVERY NOTE' : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div>
 <div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
         break;
       case 'classic':
@@ -249,17 +250,17 @@ table{border:1px solid #c9cfdc}th{background:${accent};color:#fff}td{border-bott
         tcss = `body{padding:22px 26px}.wrap{border:1.5px solid #1c2233}.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-bottom:1.5px solid #1c2233}.tt{font-weight:800;font-size:${fs + 5}px;text-align:right}
 .two{display:flex}.two>div{flex:1;padding:9px 14px}.two>div+div{border-left:1.5px solid #1c2233}.two{border-bottom:1.5px solid #1c2233}
 table th{border:1px solid #1c2233;background:#eef0f5}table td{border:1px solid #6b7488}.bottom{padding:10px 14px;margin:0;border-top:1.5px solid #1c2233}.grand{border-radius:0;background:#eef0f5;color:#111}.sig{padding:0 14px 12px}.rb{padding:0 14px}`;
-        head = `<div class="wrap"><div class="hd">${brand}<div class="tt">${(isEst ? 'QUOTATION' : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
+        head = `<div class="wrap"><div class="hd">${brand}<div class="tt">${(isEst ? EW.toUpperCase() : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
         break;
       case 'tax2':
         tcss = `.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:3px double ${accent};padding-bottom:12px}.tt{font-size:${fs + 8}px;font-weight:800;color:${accent};text-align:right}
 .two{display:flex;justify-content:space-between;gap:20px;margin:14px 0}.two>div{flex:1}th{background:${accent};color:#fff;border:1px solid ${accent}}td{border:1px solid #d5dae6}.grand{border-radius:0}`;
-        head = `<div class="top">${brand}<div class="tt">${(isEst ? 'QUOTATION' : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}<div style="margin-top:4px;font-size:${fs}px;font-weight:400;color:#556075">${s.taxId ? "Tax ID: " + esc(s.taxId) : ''}</div></div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
+        head = `<div class="top">${brand}<div class="tt">${(isEst ? EW.toUpperCase() : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}<div style="margin-top:4px;font-size:${fs}px;font-weight:400;color:#556075">${s.taxId ? "Tax ID: " + esc(s.taxId) : ''}</div></div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
         break;
       case 'tax3':
         tcss = `.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.tt{background:${accent};color:#fff;padding:8px 22px;font-weight:800;font-size:${fs + 4}px;letter-spacing:.08em;border-radius:0 0 0 18px}
 body{padding-top:0}.two{display:flex;gap:14px;margin:16px 0 10px}.two>div{flex:1;border:1px solid #d5dae6;border-radius:8px;padding:10px 14px}th{background:${soft(accent, .14)};color:${accent}}td{border-bottom:1px solid #e9edf4}`;
-        head = `<div class="top"><div style="padding-top:34px">${brand}</div><div class="tt">${(isEst ? 'QUOTATION' : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
+        head = `<div class="top"><div style="padding-top:34px">${brand}</div><div class="tt">${(isEst ? EW.toUpperCase() : isRet ? 'CREDIT NOTE' : (m.tax > 0 ? 'TAX INVOICE' : 'INVOICE'))}</div></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
         break;
       case 'landscape2':
         tcss = `.top{display:flex;justify-content:space-between;align-items:center;background:${accent};color:#fff;padding:14px 20px;border-radius:8px}.top .bn,.top .sm{color:#fff}.tt{font-size:${fs + 8}px;font-weight:800;letter-spacing:.06em}
@@ -302,8 +303,8 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
   }
   function printDoc(inv, ctx, o) { return printHTML(docHTML(inv, ctx, o)); }
 
-  function renderCanvas(inv, ctx, o, scale) {
-    const b = build(inv, ctx, o);
+  function renderCanvas(inv, ctx, o, scale) { return renderRaw(build(inv, ctx, o), scale); }
+  function renderRaw(b, scale) {
     return new Promise((resolve, reject) => {
       const f = document.createElement('iframe');
       f.style.cssText = `position:fixed;left:-99999px;top:0;width:${b.W}px;height:${b.H}px;border:0`;
@@ -384,5 +385,5 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
     try { return await window.html2canvas(host.firstChild, { scale: 3, backgroundColor: null, useCORS: true }); } finally { host.remove(); }
   }
 
-  window.BillauraTemplates = { INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
+  window.BillauraTemplates = { printHTML, renderRaw, INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
 })();
