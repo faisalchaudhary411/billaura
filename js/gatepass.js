@@ -156,11 +156,10 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (g.invoiceNo && C().invoices.some(x => x.number === g.invoiceNo)) return A['gp-view-inv'](t);
     const cust = C().customers.find(x => (x.name || '').toLowerCase() === (g.buyerName || '').toLowerCase());
     const from = { id: 'gp:' + g.id, gatepassId: g.id, number: g.number, customerId: cust ? cust.id : null, customerName: g.buyerName, customerPhone: g.buyerPhone || (cust && cust.phone) || '', meta: {},
-      items: g.lines.filter(l => l.productId).map(l => { const p = C().products.find(x => x.id === l.productId); return { productId: l.productId, name: l.name, qty: l.qty, price: p ? Number(p.price) || 0 : 0, cost: p ? p.cost : 0 }; }) };
-    const skipped = g.lines.filter(l => !l.productId).length;
+      items: g.lines.map(l => { const p = C().products.find(x => x.id === l.productId); return { productId: l.productId || null, name: l.name, qty: l.qty, price: p ? Number(p.price) || 0 : 0, cost: p ? p.cost : 0 }; }) };
     C().closeModal(); C().setDocCtx({ type: 'sale', from }); C().setView('create-invoice');
-    toast('Prices are filled from your item list – check them before saving', 4000);
-    if (skipped) setTimeout(() => toast(skipped + ' custom item(s) are not in your item list – add them on the invoice', 4500), 4600);
+    const nc = g.lines.filter(l => !l.productId).length;
+    toast(nc ? 'Items not in your list have no price yet – enter their rates before saving' : 'Prices come from your item list – check them before saving', 4500);
   };
   E.onFromInvoiced = (from, inv) => {
     if (from.challanId && E.onChallanInvoiced) E.onChallanInvoiced(from.challanId, inv);

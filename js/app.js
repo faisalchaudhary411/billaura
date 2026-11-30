@@ -2085,7 +2085,7 @@
       const m = from.meta || {};
       (from.items || []).forEach(it => {
         const p = products.find(x => x.id === it.productId);
-        if (!p) return;
+        if (!p) { lines.push({ productId: null, name: it.name, price: it.price || 0, cost: 0, qty: it.qty, custom: true }); return; }
         const q = Math.min(it.qty, p.stock);
         if (q > 0) lines.push({ productId: it.productId, name: it.name, price: it.price, cost: p.cost || it.cost || 0, qty: q });
         if (q < it.qty) toast(`${it.name}: only ${p.stock} in stock`, 3500);

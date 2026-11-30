@@ -127,10 +127,10 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     const d = find(t.dataset.id); if (!d) return;
     const cust = C().customers.find(x => (x.name || '').toLowerCase() === (d.customerName || '').toLowerCase());
     const from = { id: 'dc:' + d.id, challanId: d.id, number: d.number, customerId: cust ? cust.id : null, customerName: d.customerName, customerPhone: d.customerPhone || (cust && cust.phone) || '', meta: {},
-      items: d.lines.filter(l => l.productId).map(l => { const p = C().products.find(x => x.id === l.productId); return { productId: l.productId, name: l.name, qty: l.qty, price: Number(l.price) || (p ? Number(p.price) : 0) || 0, cost: p ? p.cost : 0 }; }) };
-    const skipped = d.lines.filter(l => !l.productId).length;
+      items: d.lines.map(l => { const p = C().products.find(x => x.id === l.productId); return { productId: l.productId || null, name: l.name, qty: l.qty, price: Number(l.price) || (p ? Number(p.price) : 0) || 0, cost: p ? p.cost : 0 }; }) };
     C().closeModal(); C().setDocCtx({ type: 'sale', from }); C().setView('create-invoice');
-    if (skipped) setTimeout(() => toast(skipped + ' custom item(s) are not in your item list – add them on the invoice', 4500), 600);
+    const nc = d.lines.filter(l => !l.productId && !(Number(l.price) > 0)).length;
+    if (nc) setTimeout(() => toast(nc + ' item(s) not in your list have no rate – enter them before saving', 4500), 600);
   };
   // Sale order / quotation -> delivery challan
   A['dc-from-doc'] = t => {
