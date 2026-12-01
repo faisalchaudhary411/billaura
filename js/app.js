@@ -1164,7 +1164,10 @@
   const STAFF_VIEWS = ['home', 'dashboard', 'products', 'create-invoice', 'invoices', 'customers', 'more'];
   const STAFF_BLOCK = /^(add-product|edit-product|delete-|bulk-|stock-in|open-settings|open-plans|open-shopify|shopify-|export-data|import-data|clear-data|add-expense|edit-expense|new-purchase|view-purchase|purchase-|view-supplier|pay-supplier|add-supplier|edit-supplier|cloud-auth|change-password|do-change-password|sign-out-user|submit-payment|db-|pick-|remove-|pin-|staff-|send-daily)/;
   let _lastHidden = 0, _pinFails = 0, _pinWaitUntil = 0;
-  function lockEnabled() { return !!settings.pinHash && !!(window.HisablyFreemium && HisablyFreemium.hasFeature('passcode')); }
+  // A PIN that has been set is always enforced. (It used to also depend on the plan, but the plan is not known yet in the first
+  // moments after the app opens, so the lock was skipped on a cold start.)
+  function lockEnabled() { return !!settings.pinHash; }
+  let _lockedThisLoad = false;
   function getRole() { try { return sessionStorage.getItem(ROLE_KEY) || ''; } catch (e) { return ''; } }
   function setRole(r) { try { if (r) sessionStorage.setItem(ROLE_KEY, r); else sessionStorage.removeItem(ROLE_KEY); } catch (e) {} }
   function staffList() {
@@ -1417,7 +1420,7 @@
     try { if (window.BillauraExt && BillauraExt.staffRows) BillauraExt.staffRows().forEach(r => rows.push(item(r[0], r[1]))); } catch (e) {}
     rows.push(item('Sync now', 'data-action="cloud-sync"'), item('Lock app / switch user', 'data-action="lock-now"'));
     return `<div class="fade-in">
-      <div class="card mb-16"><div class="text-sm text-secondary">Signed in as</div><div class="font-semibold" style="font-size:1.0625rem">${escapeHtml(sf ? sf.name : 'Staff')}</div><div class="text-sm text-secondary">${escapeHtml((ROLES[(sf && sf.role) || 'cashier'] || ROLES.cashier).name)}</div></div>
+      <div class="card mb-16" style="margin:12px 16px 16px;padding:14px 16px;line-height:1.35"><div class="text-sm text-secondary">Signed in as</div><div class="font-semibold" style="font-size:1.0625rem;margin:2px 0">${escapeHtml(sf ? sf.name : 'Staff')}</div><div class="text-sm text-secondary">${escapeHtml((ROLES[(sf && sf.role) || 'cashier'] || ROLES.cashier).name)}</div></div>
       <div class="menu-list mb-16">${rows.join('')}</div></div>`;
   }
   // ---- Desktop sidebar (shown only on wide screens, see css "Desktop layout") ----
@@ -8445,7 +8448,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   function enterApp() {
     showAppShell();
-    if (lockEnabled() && !getRole()) showLock();
+    // Every time the app is opened (new page load) the PIN is asked, whatever role the browser remembered
+    if (lockEnabled() && (!_lockedThisLoad || !getRole())) { _lockedThisLoad = true; showLock(); }
     migrateData();
     // Cloud mode gets payment details from the database; this same-browser shortcut is for local testing only
     try {
