@@ -5,7 +5,27 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.5.0';
+  // Version shown in the Menu footer: the app/APK shows the release it was built from; the website shows the latest GitHub release.
+  const LATEST_KEY = 'billaura_latest_tag_v1';
+  function cachedLatest() { try { return JSON.parse(localStorage.getItem(LATEST_KEY) || 'null') || {}; } catch (e) { return {}; } }
+  function versionText() {
+    const inst = window.BILLAURA_VERSION, own = inst && inst !== 'web' && inst !== '0.0.0' ? String(inst).replace(/^v/, '') : '';
+    const latest = String(cachedLatest().tag || '').replace(/^v/, '');
+    if (own) return 'v' + own + (latest && semverGt(latest, own) ? ' · v' + latest + ' available' : '');
+    return latest ? 'v' + latest : '';
+  }
+  function paintVersion() { const e = document.getElementById('verLbl'); if (e) e.textContent = versionText(); }
+  async function ensureLatestTag() {
+    const c = cachedLatest();
+    if (c.tag && Date.now() - (c.at || 0) < 6 * 3600 * 1000) return paintVersion();
+    if (!navigator.onLine) return;
+    try {
+      const r = await fetch('https://api.github.com/repos/faisalchaudhary411/billaura/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) return;
+      const rel = await r.json(), tag = String(rel.tag_name || '');
+      if (tag) { try { localStorage.setItem(LATEST_KEY, JSON.stringify({ tag, at: Date.now() })); } catch (e) {} paintVersion(); }
+    } catch (e) {}
+  }
 
   const STORAGE = {
     products: 'sb_products_v2',
@@ -5980,7 +6000,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${mrow('crown', 'Billaura Plans', 'data-action="open-plans"')}
         ${tg('grow', 'whatsapp', 'Grow Your Business')}${msub('grow', [['Payment Reminders', 'data-view="reminders"'], ['Business Card &amp; Profile', 'data-view="business-profile"'], ['Share Catalog', 'data-view="online-store"'], ['Shopify Sync' + (_pro ? '' : ' (Pro)'), 'data-action="open-shopify"']])}
         ${mrow('gear', 'Settings', 'data-view="settings"')}${mrow('users', 'Account &amp; Data', 'data-view="account"')}${mrow('lock', 'App Lock &amp; Staff PIN', 'data-view="app-lock"')}</div>
-      <div style="text-align:center;padding:14px;color:#8F95A8;font-size:.8rem">© ${new Date().getFullYear()} Billaura. All rights reserved.<br>Billaura v${APP_VERSION}${profileCompleteness() < 100 ? ` · <a href="#" data-view="business-profile" style="color:#0A6FE0">Complete profile (${profileCompleteness()}%)</a>` : ''}</div></div>`;
+      <div style="text-align:center;padding:14px;color:#8F95A8;font-size:.8rem">© ${new Date().getFullYear()} Billaura. All rights reserved.<br>Billaura <span id="verLbl">${versionText()}</span>${(setTimeout(ensureLatestTag, 0), '')}${profileCompleteness() < 100 ? ` · <a href="#" data-view="business-profile" style="color:#0A6FE0">Complete profile (${profileCompleteness()}%)</a>` : ''}</div></div>`;
   }
   IC.lock = '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
 
