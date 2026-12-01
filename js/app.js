@@ -1196,8 +1196,10 @@
     return settings.staff;
   }
   const STAFF_NAME_KEY = 'billaura_staff_name_v1';
-  function staffName() { try { return sessionStorage.getItem(STAFF_NAME_KEY) || 'Staff'; } catch (e) { return 'Staff'; } }
-  function isStaff() { return lockEnabled() && getRole() === 'staff'; }
+  function staffName() { const cs = cloudStaff(); if (cs) return cs.full_name || 'Staff'; try { return sessionStorage.getItem(STAFF_NAME_KEY) || 'Staff'; } catch (e) { return 'Staff'; } }
+  // A staff member with their OWN login: role + permissions come from the server profile (cached for offline use)
+  function cloudStaff() { try { return (window.HisablyCloud && HisablyCloud.staffProfile && HisablyCloud.staffProfile()) || null; } catch (e) { return null; } }
+  function isStaff() { return !!cloudStaff() || (lockEnabled() && getRole() === 'staff'); }
   // Roles: what each kind of staff member may do. The owner (owner PIN) can always do everything.
   const PERMS = [
     ['sales', 'Create sales & quotations'], ['returns', 'Sale returns'], ['receive_payment', 'Receive payments'],
@@ -1215,7 +1217,7 @@
     custom: { name: 'Custom', hint: 'Choose each permission yourself', perms: [] }
   };
   const STAFF_ID_KEY = 'billaura_staff_id_v1';
-  function currentStaff() { try { const id = sessionStorage.getItem(STAFF_ID_KEY); return staffList().find(x => x.id === id) || null; } catch (e) { return null; } }
+  function currentStaff() { const cs = cloudStaff(); if (cs) return { id: cs.id, name: cs.full_name || 'Staff', role: cs.staff_role, perms: cs.staff_perms || [] }; try { const id = sessionStorage.getItem(STAFF_ID_KEY); return staffList().find(x => x.id === id) || null; } catch (e) { return null; } }
   function staffPerms() { const sf = currentStaff(); if (!sf) return ROLES.cashier.perms; return Array.isArray(sf.perms) ? sf.perms : (ROLES[sf.role] || ROLES.cashier).perms; }
   function can(p) { return !isStaff() || staffPerms().includes(p); }
   // which permission opens a screen ('owner' = owner only, null = always allowed)
@@ -1260,7 +1262,7 @@
   }
 
   function showLock(mode) {
-    if (!lockEnabled()) return;
+    if (!lockEnabled() || cloudStaff()) return;     // staff with their own login are already identified
     setRole('');
     let el = document.getElementById('lockScreen');
     if (!el) { el = document.createElement('div'); el.id = 'lockScreen'; el.className = 'lock-screen'; document.body.appendChild(el); }
@@ -1419,6 +1421,7 @@
       <div class="doc-label">App lock &amp; staff ${ok ? '' : '<span style="font-size:10px;background:var(--primary);color:#fff;border-radius:6px;padding:1px 6px;margin-left:6px">PRO</span>'}</div>
       <div class="text-sm text-secondary mb-8">${settings.pinHash ? 'Lock is ON.' + (staffList().length ? ' ' + staffList().length + ' staff user(s).' : ' No staff users yet.') : 'Protect the app with a PIN and give your staff a limited login.'}</div>
       <div class="flex gap-8" style="flex-wrap:wrap">
+        <button type="button" class="btn btn-primary btn-sm" data-view="staff-accounts">Staff accounts (own logins)</button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="pin-set-owner">${settings.pinHash ? 'Change owner PIN' : 'Set owner PIN'}</button>
         ${settings.pinHash ? `<button type="button" class="btn btn-secondary btn-sm" data-action="pin-set-staff">${staffList().length ? 'Staff users' : 'Add staff user'}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="pin-remove">Remove lock</button>` : ''}
@@ -7542,6 +7545,19 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return currentView !== 'create-invoice' && currentView !== 'business-profile' && !typing && !(modal && modal.innerHTML.trim());
   }
 
+  async function checkStaffAccess() {
+    const before = cloudStaff(); if (!before) return;
+    const was = JSON.stringify([before.staff_role, before.staff_perms, before.full_name]);
+    const p = await HisablyCloud.refreshProfile();
+    if (!p) return;                                    // offline / hiccup: keep what we know
+    if (p.disabled || !p.staff_role) {
+      try { await HisablyCloud.signOut(); } catch (e) {}
+      toast(p.disabled ? 'This staff account has been disabled by the owner.' : 'Your staff access was changed. Please sign in again.', 5000);
+      setTimeout(() => location.reload(), 1500);
+      throw new Error('Signed out');
+    }
+    if (was !== JSON.stringify([p.staff_role, p.staff_perms, p.full_name]) && canRenderNow()) render();
+  }
   async function doCloudSync(opts = {}) {
     const silent = !!opts.silent;
     if (!window.HisablyCloud || !HisablyCloud.ready()) {
@@ -7561,6 +7577,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     let ok = false;
     try {
       if (!silent) toast('Syncing…');
+      await checkStaffAccess();                           // disabled staff are signed out; changed permissions apply now
       let remote = await HisablyCloud.fetchRemote();      // throws if ANY read fails -> local data untouched
       if (localStorage.getItem(LEGACY_FLAG)) {
         await HisablyCloud.wipeRemoteData();               // one-time: v1 left random-id copies in the cloud
@@ -8481,7 +8498,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function enterApp() {
     showAppShell();
     // Every time the app is opened (new page load) the PIN is asked, whatever role the browser remembered
-    if (lockEnabled() && (!_lockedThisLoad || !getRole())) { _lockedThisLoad = true; showLock(); }
+    if (lockEnabled() && !cloudStaff() && (!_lockedThisLoad || !getRole())) { _lockedThisLoad = true; showLock(); }
     migrateData();
     // Cloud mode gets payment details from the database; this same-browser shortcut is for local testing only
     try {
@@ -8525,7 +8542,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },
     uid, round2, money, escapeHtml, formatDate, initials, ico, toast, askConfirm, closeModal, modalShell, persist, setView, render,
-    openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
+    syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },

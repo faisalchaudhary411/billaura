@@ -57,7 +57,7 @@
       // Never await supabase calls directly inside this callback (can deadlock)
       setTimeout(() => {
         if (s) loadProfile().catch(() => {});
-        else profile = null;
+        else { profile = null; cacheProfile(); }
       }, 0);
     });
     return { cloud: true, signedIn: !!session, profile };
@@ -71,7 +71,22 @@
       .select('*, shops(id,name,plan_id,status,trial_ends_at,paid_until)')
       .eq('id', session.user.id)
       .single();
-    if (!error) profile = data;
+    if (!error) { profile = data; cacheProfile(); }
+    else if (!profile) {
+      // offline / server hiccup: fall back to the last profile this phone saw for THIS login (keeps a staff login restricted)
+      try { const c = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); if (c && c.id === session.user.id) profile = c; } catch (e) {}
+    }
+    return profile;
+  }
+  const PROF_KEY = 'billaura_prof_v1';
+  function cacheProfile() { try { if (profile) localStorage.setItem(PROF_KEY, JSON.stringify(profile)); else localStorage.removeItem(PROF_KEY); } catch (e) {} }
+  /** Re-read the profile (picks up changed permissions / a disabled staff account). Returns the profile, or null if it could not be read. */
+  async function refreshProfile() {
+    const sb = getClient();
+    if (!sb || !session) return null;
+    const { data, error } = await sb.from('profiles').select('*, shops(id,name,plan_id,status,trial_ends_at,paid_until)').eq('id', session.user.id).single();
+    if (error) return null;
+    profile = data; cacheProfile();
     return profile;
   }
 
@@ -115,6 +130,10 @@
     session = data.session;
     await loadProfile();
     if (!profile) throw new Error('Account profile not found. Contact support.');
+    if (profile.staff_role && profile.disabled) {
+      await signOut();
+      throw new Error('This staff account has been disabled. Please contact the shop owner.');
+    }
     if (profile.role === 'platform_admin' && !profile.shop_id) {
       await signOut();
       throw new Error('This is an admin account. Please use the Admin panel.');
@@ -171,6 +190,7 @@
     if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
     session = null;
     profile = null;
+    cacheProfile();
   }
 
   function shopId() {
@@ -264,7 +284,13 @@
   async function upsertChunks(table, rows) {
     const sb = need();
     for (let i = 0; i < rows.length; i += CHUNK) {
-      const { error } = await sb.from(table).upsert(rows.slice(i, i + CHUNK), { onConflict: 'id' });
+      let chunk = rows.slice(i, i + CHUNK);
+      let { error } = await sb.from(table).upsert(chunk, { onConflict: 'id' });
+      if (error && table === 'customers' && /'?meta'?/i.test(error.message || '') && /column|schema cache/i.test(error.message || '')) {
+        // staff.sql not run yet: sync the customer without the extra fields instead of blocking everything
+        chunk = chunk.map(r => { const c = Object.assign({}, r); delete c.meta; return c; });
+        ({ error } = await sb.from(table).upsert(chunk, { onConflict: 'id' }));
+      }
       if (error && OPTIONAL[table] && missingTable(error)) return;
       if (error) throw error;
     }
@@ -306,8 +332,14 @@
     }
   }
 
+  // A staff login may only send its own gate passes / challans / counters (the server enforces this too)
+  const STAFF_SETTING_KEYS = ['gatePasses', 'challans', 'gpCounter', 'dcCounter', 'updatedAt'];
   async function saveShopSettings(settingsObj) {
     const sb = need();
+    if (profile && profile.staff_role && !(profile.staff_perms || []).includes('settings')) {
+      const o = {}; STAFF_SETTING_KEYS.forEach(k => { if (settingsObj && settingsObj[k] !== undefined) o[k] = settingsObj[k]; });
+      settingsObj = o;
+    }
     const { error } = await sb.rpc('save_shop_settings', { s: settingsObj });
     if (error) throw error;
   }
@@ -376,7 +408,9 @@
     }),
     customers: r => ({
       id: r.id, name: r.name, phone: r.phone || '', address: r.address || '',
-      notes: r.notes || '', updatedAt: r.updated_at
+      notes: r.notes || '', updatedAt: r.updated_at,
+      ...(r.meta && r.meta.prices && Object.keys(r.meta.prices).length ? { prices: r.meta.prices } : {}),
+      ...(r.meta && Number(r.meta.creditLimit) > 0 ? { creditLimit: Number(r.meta.creditLimit) } : {})
     }),
     suppliers: r => ({
       id: r.id, name: r.name, phone: r.phone || '', notes: r.notes || '', updatedAt: r.updated_at
@@ -415,7 +449,8 @@
     }),
     customers: (c, sid) => ({
       id: c.id, shop_id: sid, name: c.name, phone: c.phone || null, address: c.address || null,
-      notes: c.notes || null, updated_at: iso(c.updatedAt), deleted_at: null
+      notes: c.notes || null, updated_at: iso(c.updatedAt), deleted_at: null,
+      meta: { prices: c.prices || {}, creditLimit: Number(c.creditLimit) > 0 ? Number(c.creditLimit) : null }
     }),
     suppliers: (s, sid) => ({
       id: s.id, shop_id: sid, name: s.name, phone: s.phone || null, notes: s.notes || null,
@@ -477,6 +512,35 @@
     return j;
   }
 
+  // Talks to the 'staff' Edge Function (owner only; see supabase/STAFF-SETUP.md)
+  async function staffCall(action, payload) {
+    const sb = need();
+    const { data } = await sb.auth.getSession();
+    const tok = data.session && data.session.access_token;
+    if (!tok) throw new Error('Sign in first');
+    let res;
+    try {
+      res = await fetch(`${cfg.url}/functions/v1/staff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: cfg.anonKey, Authorization: 'Bearer ' + tok },
+        body: JSON.stringify(Object.assign({ action }, payload || {}))
+      });
+    } catch (e) { throw new Error('Could not reach the server. Check your internet.'); }
+    let j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error(res.status === 404 ? 'Staff accounts are not set up yet. Run staff.sql and deploy the "staff" function (see supabase/STAFF-SETUP.md).' : (j.error || j.message || ('Request failed (' + res.status + ')')));
+      err.status = res.status; throw err;
+    }
+    return j;
+  }
+  /** The signed-in staff login's profile (or null for an owner). Works offline from the cached copy. */
+  function staffProfile() {
+    let p = profile;
+    if (!p) { try { p = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); } catch (e) { p = null; } }
+    return p && p.staff_role ? p : null;
+  }
+
   // ---------- Public store (short link) ----------
   async function publishStore(slug, data) {
     const sb = need(); const sid = shopId();
@@ -513,6 +577,9 @@
     client: getClient,
     getSession: () => session,
     getProfile: () => profile,
+    refreshProfile,
+    staffCall,
+    staffProfile,
     shopId,
     fetchShop,
     fetchPlatformSettings,
