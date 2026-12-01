@@ -18,16 +18,25 @@
   const fd = i => TL().fmtDate(i), ft = i => TL().fmtTime(i), qt = n => TL().qtyTxt(n);
 
   function slip(d) {
-    const s = S(), col = s.invoiceColor || '#2A5BD7', W = 559, Hh = 794, P = d.showPrices;
+    const PPx = E.paper();
+    if (PPx.th) {
+      const s = S();
+      return E.thermalHTML({ title: 'DELIVERY CHALLAN', number: d.number, date: d.date, who: [['To', d.customerName], ...(d.customerPhone ? [['Phone', d.customerPhone]] : []), ...(d.customerAddress ? [['Address', d.customerAddress]] : [])],
+        lines: d.lines, price: d.showPrices, total: total(d), notes: [['Vehicle', d.vehicle], ['Note', d.note]], sigs: ['Prepared by: ' + (d.maker || ''), 'Driver:', 'Received by:'] });
+    }
+    return slipPaged(d);
+  }
+  function slipPaged(d) {
+    const PP = E.paper(), s = S(), col = s.invoiceColor || '#2A5BD7', W = PP.w, Hh = PP.h, K = PP.w / 559, P = d.showPrices;
     const logo = s.logo ? `<img src="${h(s.logo)}" style="height:60px;max-width:120px;object-fit:contain" alt="">` : '';
     const addr = [s.address, s.city].filter(Boolean).join(', ');
     const rows = d.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${h(l.name)}</td><td class="q">${h(qt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td>${P ? `<td class="q">${h(m(l.price || 0))}</td><td class="q">${h(m((Number(l.qty) || 0) * (Number(l.price) || 0)))}</td>` : ''}</tr>`).join('');
-    const pad = Math.max(0, 7 - d.lines.length), cols = P ? 5 : 3;
+    const pad = Math.max(0, Math.floor(7 - (794 - Hh / K) / 31) - d.lines.length), cols = P ? 5 : 3;
     const empty = Array.from({ length: pad }, () => `<tr class="e">${'<td>&nbsp;</td>'.repeat(cols)}</tr>`).join('');
     const totQty = r2(d.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Delivery Challan ${h(d.number)}</title><style>
-*{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;min-height:${Hh}px;padding:18px;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic',sans-serif;color:#111;font-size:13.5px}
-@page{size:A5;margin:0}.box{border:2px solid ${col};border-radius:10px;padding:16px 16px 12px;min-height:${Hh - 36}px;display:flex;flex-direction:column}
+*{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;min-height:${Hh}px;padding:0;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic',sans-serif;color:#111;font-size:13.5px}
+@page{size:${PP.page};margin:0}.pg{zoom:${K};width:559px;padding:18px}.box{border:2px solid ${col};border-radius:10px;padding:16px 16px 12px;min-height:${Hh / K - 36}px;display:flex;flex-direction:column}
 .hd{display:flex;align-items:center;gap:12px;border-bottom:3px solid ${col};padding-bottom:10px}.hd .n{font-size:21px;font-weight:800;line-height:1.15}.hd .sm{font-size:11.5px;color:#555;margin-top:2px}
 .ttl{margin:12px 0 4px;font-size:25px;font-weight:800;color:${col};letter-spacing:.04em}
 .meta{display:flex;justify-content:space-between;border:1px solid #d6dbe6;border-radius:8px;padding:8px 12px;margin:8px 0;background:${col}0d}.meta div{font-size:12px;color:#555}.meta b{display:block;font-size:14.5px;color:#111}
@@ -37,7 +46,7 @@ td{padding:7px 8px;border-bottom:1px solid #cfd5e0;font-size:14px;vertical-align
 .tot{display:flex;justify-content:space-between;padding:8px 8px 0;font-weight:700}.note{margin-top:10px;border:1px dashed #9aa3b5;border-radius:8px;padding:7px 10px;font-size:13px}.note i{font-style:normal;color:#666;font-size:11px;display:block}
 .fill{flex:1}.sig{display:flex;gap:14px;margin-top:26px}.sig div{flex:1;border-top:1.5px solid #222;text-align:center;font-size:11.5px;padding-top:4px;color:#444}.sig b{display:block;color:#111;font-size:13px;min-height:16px}
 .ft{margin-top:12px;text-align:center;font-size:11px;color:#666;border-top:1px solid #d6dbe6;padding-top:6px}.nt{text-align:center;font-size:11px;color:#555;margin-top:6px}
-</style></head><body><div class="box">
+</style></head><body><div class="pg"><div class="box">
 <div class="hd">${logo}<div><div class="n">${h(s.businessName || 'My Business')}</div>${s.businessDesc ? `<div class="sm">${h(String(s.businessDesc).slice(0, 70))}</div>` : ''}${s.phone ? `<div class="sm">${h(s.phone)}</div>` : ''}</div></div>
 <div class="ttl">DELIVERY CHALLAN</div>
 <div class="meta"><div>No.<b>${h(d.number)}</b></div><div>Date<b>${h(fd(d.date))}</b></div><div>Time<b>${h(ft(d.date))}</b></div></div>
@@ -49,8 +58,8 @@ ${d.vehicle ? `<div class="note"><i>Vehicle / driver</i>${h(d.vehicle)}</div>` :
 <div class="sig"><div><b>${h(d.maker || '')}</b>Prepared by</div><div><b>&nbsp;</b>Driver</div><div><b>&nbsp;</b>Received by (sign &amp; stamp)</div></div>
 <div class="nt">Goods received in good condition. This is not a tax invoice.</div>
 ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
-</div></body></html>`;
-    return { html, W, H: Hh };
+</div></div></body></html>`;
+    return { html, W, H: Hh, mm: PP.mm };
   }
   const text = d => `*DELIVERY CHALLAN ${d.number}*\n${S().businessName || ''}\n${fd(d.date)} ${ft(d.date)}\nTo: ${d.customerName || '-'}${d.customerAddress ? '\n' + d.customerAddress : ''}\n\n` + d.lines.map((l, i) => `${i + 1}. ${l.name} × ${qt(l.qty)}${l.unit ? ' ' + l.unit : ''}${d.showPrices ? ' @ ' + m(l.price || 0) : ''}`).join('\n') + (d.showPrices ? `\n\nTotal: ${cur()} ${m(total(d))}` : '') + (d.vehicle ? `\nVehicle: ${d.vehicle}` : '') + (d.note ? `\nNote: ${d.note}` : '');
 
@@ -113,6 +122,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     H().modal(h(d.number), `<div class="modal-body"><div class="text-sm text-secondary">${h(d.customerName)} · ${h(fd(d.date))} ${h(ft(d.date))} · <span class="list-item-badge ${open ? 'badge-low' : 'badge-ok'}">${open ? 'Open' : 'Invoiced ' + h(d.invoiceNo || '')}</span></div>
       <div class="doc-card" style="margin:10px 0">${d.lines.map(l => `<div class="tot-row"><span>${h(l.name)} × ${h(qt(l.qty))}</span>${d.showPrices ? `<b>${h(m((Number(l.qty) || 0) * (Number(l.price) || 0)))}</b>` : ''}</div>`).join('')}${d.showPrices ? `<div class="tot-row"><span><b>Total</b></span><b>${h(cur())} ${h(m(total(d)))}</b></div>` : ''}</div>
       ${open ? `<button class="btn btn-primary btn-block" style="margin-bottom:8px" data-action="dc-convert" data-id="${d.id}">Convert to Invoice</button>` : ''}
+      ${E.paperChips()}
       <div class="form-row"><button class="btn btn-outline" data-action="dc-print" data-id="${d.id}">Print</button><button class="btn btn-outline" data-action="dc-pdf" data-id="${d.id}">PDF</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-outline" data-action="dc-img" data-id="${d.id}">Image</button><button class="btn btn-outline" data-action="dc-wa" data-id="${d.id}">WhatsApp</button></div>
       <div class="form-row" style="margin-top:8px">${open ? `<button class="btn btn-secondary" data-action="dc-edit-go" data-id="${d.id}">Edit</button>` : ''}<button class="btn btn-secondary" data-action="dc-del" data-id="${d.id}"><span style="color:#EF1A3C">Delete</span></button></div></div>`);

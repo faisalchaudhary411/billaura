@@ -79,7 +79,7 @@
 
   // ---------------- Menu / alerts / init ----------------
   E.menuCard = function () {
-    const items = [['sale', 'Quick Sale (POS)', 'data-view="pos"'], ['cash', 'Shift & Cash Drawer', 'data-view="shift"'], ['return', 'Return / Exchange', 'data-view="returns"'], ['print', 'Gate Pass', 'data-view="gp-list"'], ['docs', 'Delivery Challan', 'data-view="dc-list"'], ['report', 'Daily Closing Report', 'data-view="daily-report"'], ['cart', 'Buy Today List', 'data-view="buy-today"'], ['cart', 'Purchase Orders & GRN', 'data-view="po-list"'], ['box', 'Stock Count', 'data-view="stock-count"'], ['box', 'Expiry & Batches', 'data-view="expiry"'], ['sync', 'Backup & Restore', 'data-view="backup"'], ['store', 'Branches & Head Office', 'data-view="branches"'], ['box', 'Stock Transfers', 'data-view="transfers"'], ['report', 'Audit Log', 'data-view="audit"']];
+    const items = [['sale', 'Quick Sale (POS)', 'data-view="pos"'], ['cash', 'Shift & Cash Drawer', 'data-view="shift"'], ['return', 'Return / Exchange', 'data-view="returns"'], ['print', 'Gate Pass', 'data-view="gp-list"'], ['docs', 'Delivery Challan', 'data-view="dc-list"'], ['report', 'Staff Sales Report', 'data-view="staff-report"'], ['report', 'Daily Closing Report', 'data-view="daily-report"'], ['cart', 'Buy Today List', 'data-view="buy-today"'], ['cart', 'Purchase Orders & GRN', 'data-view="po-list"'], ['box', 'Stock Count', 'data-view="stock-count"'], ['box', 'Expiry & Batches', 'data-view="expiry"'], ['sync', 'Backup & Restore', 'data-view="backup"'], ['store', 'Branches & Head Office', 'data-view="branches"'], ['box', 'Stock Transfers', 'data-view="transfers"'], ['report', 'Audit Log', 'data-view="audit"']];
     return `<div class="menu-card"><div class="menu-h">Counter Pack</div>${items.map(i => row(i[0], i[1], i[2])).join('')}</div>`;
   };
   E.staffRows = function () {
@@ -188,7 +188,8 @@
   function add(id, qty) {
     const p = C().products.find(x => x.id === id); if (!p) return;
     const l = P.lines.find(x => x.productId === id);
-    if (l) l.qty = r2(l.qty + (qty || 1)); else P.lines.push({ productId: p.id, name: p.name, price: E.priceOf(p), cost: Number(p.cost) || 0, qty: qty || 1 });
+    const spx = E.partyPriceByName ? E.partyPriceByName(P.name, p.id) : null;
+    if (l) l.qty = r2(l.qty + (qty || 1)); else P.lines.push({ productId: p.id, name: p.name, price: spx != null ? spx : E.priceOf(p), cost: Number(p.cost) || 0, qty: qty || 1 });
     if (S().enableStock !== false && E.stockAt(p) < (l ? l.qty : 1)) toast(p.name + ': only ' + Math.max(0, E.stockAt(p)) + ' in stock' + (E.brName() ? ' at ' + E.brName() : ''));
     saveDraft(); drawCart();
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
@@ -268,7 +269,7 @@
   E.inputs['pz-split'] = () => { const due = posCalc().payable, t = num('pzSc') + num('pzSb') + num('pzSo'), ch = document.getElementById('pzChange'); if (ch) ch.innerHTML = t >= due ? `Paid in full${t > due ? ' · change ' + m(r2(t - due)) : ''}` : `Remaining on account: <b>${cur()} ${m(r2(due - t))}</b>`; };
   A['pz-mode'] = t => { PAY.mode = t.dataset.v; document.querySelectorAll('#pzModes .cat-chip').forEach(b => b.classList.toggle('active', b === t)); drawPay(); };
   A['pz-quick'] = t => { const i = document.getElementById('pzRecv'); i.value = t.dataset.v; E.inputs['pz-recv'](i); };
-  A['pz-pay'] = () => {
+  A['pz-pay'] = async () => {
     const c = posCalc(), due = c.payable, k = PAY.mode; let pay = { Cash: 0, Bank: 0, Online: 0 }, change = 0;
     if (k === 'Cash') { const rv = num('pzRecv'); pay.Cash = Math.min(rv, due); change = Math.max(0, r2(rv - due)); }
     else if (k === 'Bank') pay.Bank = due; else if (k === 'Online') pay.Online = due;
@@ -277,6 +278,7 @@
     const paid = r2(pay.Cash + pay.Bank + pay.Online), name = val('pzName').trim(), phone = val('pzPhone').trim();
     if (due - paid > 0.001 && !name) { toast('Enter the customer name for the unpaid part'); return; }
     P.name = name; P.phone = phone;
+    if (due - paid > 0.001 && E.creditCheck) { const cu = C().customers.find(x => (x.name || '').toLowerCase() === name.toLowerCase()); if (cu && !(await E.creditCheck(cu, r2(due - paid)))) return; }
     const inv = createSale({ pay, change });
     if (!inv) return;
     showDone(inv, change, lastRefund);

@@ -19,20 +19,60 @@
   const blank = () => ({ buyerName: '', buyerPhone: '', maker: defMaker(), vehicle: '', note: '', lines: [] });
 
   // ---------- the printable slip ----------
+  // ---------- paper sizes ----------
+  const PAPERS = { A4: { w: 794, h: 1123, page: 'A4', mm: 210 }, A5: { w: 559, h: 794, page: 'A5', mm: 148 }, Letter: { w: 816, h: 1056, page: 'Letter', mm: 216 }, '80mm': { th: 1, w: 302, mm: 80 }, '58mm': { th: 1, w: 219, mm: 58 } };
+  const paper = () => PAPERS[S().docPaper] || PAPERS.A5;
+  E.paper = paper;
+  E.paperChips = () => `<div class="text-sm text-secondary" style="margin:2px 0 4px">Paper size</div><div class="chip-row" id="paperChips" style="margin-bottom:10px">${Object.keys(PAPERS).map(k => `<button type="button" class="cat-chip${(S().docPaper || 'A5') === k ? ' active' : ''}" data-action="doc-paper" data-v="${k}">${k === '80mm' ? '80 mm' : k === '58mm' ? '58 mm' : k}</button>`).join('')}</div>`;
+  A['doc-paper'] = t => { S().docPaper = t.dataset.v; C().persist(); document.querySelectorAll('#paperChips .cat-chip').forEach(b => b.classList.toggle('active', b.dataset.v === t.dataset.v)); };
+  // compact receipt-roll layout (58 / 80 mm thermal printers), shared by Gate Pass and Challan
+  E.thermalHTML = o => {
+    const s = S(), PP = paper(), W = PP.w, small = PP.mm < 70, f = small ? 11 : 12.5;
+    const logo = s.logo ? `<img src="${h(s.logo)}" style="max-height:${small ? 34 : 46}px;max-width:90%;object-fit:contain;display:block;margin:0 auto 4px" alt="">` : '';
+    const addr = [s.address, s.city].filter(Boolean).join(', ');
+    const rows = o.lines.map((l, i) => `<div class="it"><div>${i + 1}. ${h(l.name)}</div><div class="r">${h(qtyTxt(l.qty))}${l.unit ? ' ' + h(l.unit) : ''}${o.price ? ` × ${h(C().money(l.price || 0))} = <b>${h(C().money((Number(l.qty) || 0) * (Number(l.price) || 0)))}</b>` : ''}</div></div>`).join('');
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${h(o.title)} ${h(o.number)}</title><style>
+*{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;padding:6px ${small ? 4 : 8}px 14px;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic',sans-serif;color:#000;font-size:${f}px;line-height:1.35}
+@page{size:${PP.mm}mm auto;margin:0}.c{text-align:center}.b{font-weight:800}.big{font-size:${f + 5}px;font-weight:800;letter-spacing:.04em}hr{border:0;border-top:1px dashed #000;margin:6px 0}
+.row{display:flex;justify-content:space-between;gap:6px}.it{margin:4px 0}.it .r{text-align:right;font-weight:700}.nt{margin:4px 0;font-size:${f - 1}px}.sg{margin-top:16px;border-top:1px solid #000;padding-top:2px;font-size:${f - 1.5}px}.out{border:2px solid #000;display:inline-block;padding:1px 8px;font-weight:800;margin-top:4px}
+</style></head><body>
+<div class="c">${logo}<div class="b" style="font-size:${f + 2}px">${h(s.businessName || 'My Business')}</div>${s.phone ? `<div>${h(s.phone)}</div>` : ''}${addr ? `<div style="font-size:${f - 1.5}px">${h(addr)}</div>` : ''}</div><hr>
+<div class="c big">${h(o.title)}</div>${o.urdu ? `<div class="c b" style="font-size:${f + 3}px;direction:rtl">${h(o.urdu)}</div>` : ''}
+<div class="row" style="margin-top:4px"><span>No: <b>${h(o.number)}</b></span><span>${h(fmtDate(o.date))} ${h(fmtTime(o.date))}</span></div>
+${o.who.map(w => `<div class="row"><span>${h(w[0])}:</span><b style="text-align:right">${h(w[1] || '—')}</b></div>`).join('')}<hr>
+${rows}<hr>
+<div class="row"><b>${o.lines.length} item${o.lines.length === 1 ? '' : 's'}</b><b>Qty ${h(qtyTxt(o.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0)))}</b></div>${o.price ? `<div class="row big" style="font-size:${f + 2}px"><span>Total</span><span>${h(C().money(o.total || 0))}</span></div>` : ''}
+${(o.notes || []).filter(n => n[1]).map(n => `<div class="nt"><b>${h(n[0])}:</b> ${h(n[1])}</div>`).join('')}
+${o.out ? `<div class="c"><span class="out">OUT ${h(fmtTime(o.out))}</span></div>` : ''}
+${o.qr ? `<div class="c" style="margin-top:6px">${qrSvg(o.qr, small ? 90 : 110).replace('<svg', '<svg style="width:' + (small ? 90 : 110) + 'px;height:' + (small ? 90 : 110) + 'px"')}</div>` : ''}
+${(o.sigs || []).map(x => `<div class="sg">${h(x)}</div>`).join('')}
+<div class="c" style="margin-top:8px;font-size:${f - 2}px">- - -</div></body></html>`;
+    return { html, W, H: 420, mm: PP.mm };
+  };
   function slipHTML(g) {
+    if (paper().th) return thermalGP(g);
+    return pagedGP(g);
+  }
+  function thermalGP(g) {
+    const s = S(), tq = r2(g.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
+    return E.thermalHTML({ title: 'GATE PASS', urdu: 'گیٹ پاس', number: g.number, date: g.date, who: [['Buyer', g.buyerName], ...(g.buyerPhone ? [['Phone', g.buyerPhone]] : []), ['Seller', s.businessName || ''], ...(g.invoiceNo || g.sourceNo ? [['Ref', g.invoiceNo || g.sourceNo]] : [])],
+      lines: g.lines, price: false, notes: [['Vehicle', g.vehicle], ['Note', g.note]], out: g.out, sigs: ['Prepared by: ' + (g.maker || ''), 'Gate / Checked by: ' + (g.outBy || ''), 'Received by:'],
+      qr: s.gpQr === false ? '' : `${g.number}|${fmtDate(g.date)} ${fmtTime(g.date)}|${g.lines.length} items|qty ${qtyTxt(tq)}` });
+  }
+  function pagedGP(g) {
     const s = S(), col = s.invoiceColor || '#2A5BD7';
-    const W = 559, Hh = 794;
+    const PP = paper(), W = PP.w, Hh = PP.h, K = PP.w / 559;
     const logo = s.logo ? `<img src="${h(s.logo)}" style="height:64px;max-width:120px;object-fit:contain" alt="">` : '';
     const addr = [s.address, s.city].filter(Boolean).join(', ');
     const rows = g.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${h(l.name)}</td><td class="q">${h(qtyTxt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td></tr>`).join('');
-    const pad = Math.max(0, 8 - g.lines.length);
+    const pad = Math.max(0, Math.floor(8 - (794 - Hh / K) / 31) - g.lines.length);
     const empty = Array.from({ length: pad }, () => '<tr class="e"><td class="c">&nbsp;</td><td></td><td></td></tr>').join('');
     const totQty = r2(g.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
     const qr = s.gpQr === false ? '' : qrSvg(`${g.number}|${fmtDate(g.date)} ${fmtTime(g.date)}|${g.lines.length} items|qty ${qtyTxt(totQty)}|${(s.businessName || '').slice(0, 30)}`, 84);
     const outStamp = g.out ? `<div class="out">OUT · ${h(fmtTime(g.out))}</div>` : '';
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Gate Pass ${h(g.number)}</title><style>
-*{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;min-height:${Hh}px;padding:18px;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic','Noto Nastaliq Urdu',sans-serif;color:#111;font-size:13.5px}
-@page{size:A5;margin:0}.box{border:2px solid ${col};border-radius:10px;padding:16px 16px 12px;min-height:${Hh - 36}px;display:flex;flex-direction:column}
+*{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;min-height:${Hh}px;padding:0;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic','Noto Nastaliq Urdu',sans-serif;color:#111;font-size:13.5px}
+@page{size:${PP.page};margin:0}.pg{zoom:${K};width:559px;padding:18px}.box{border:2px solid ${col};border-radius:10px;padding:16px 16px 12px;min-height:${Hh / K - 36}px;display:flex;flex-direction:column}
 .hd{display:flex;align-items:center;gap:12px;border-bottom:3px solid ${col};padding-bottom:10px}.hd .n{font-size:22px;font-weight:800;line-height:1.15}.hd .sm{font-size:11.5px;color:#555;margin-top:2px}
 .ttl{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px}.ttl .t{font-size:27px;font-weight:800;color:${col};letter-spacing:.04em}.ttl .u{font-size:26px;font-weight:700;color:${col};direction:rtl}
 .meta{display:flex;justify-content:space-between;border:1px solid #d6dbe6;border-radius:8px;padding:8px 12px;margin:8px 0;background:${col}0d}.meta div{font-size:12px;color:#555}.meta b{display:block;font-size:14.5px;color:#111}
@@ -43,7 +83,7 @@ td{padding:7px 8px;border-bottom:1px solid #cfd5e0;font-size:14.5px;vertical-ali
 .fill{flex:1}.sig{display:flex;gap:14px;margin-top:26px}.sig div{flex:1;border-top:1.5px solid #222;text-align:center;font-size:11.5px;padding-top:4px;color:#444}.sig b{display:block;color:#111;font-size:13px;min-height:16px}
 .qrb{width:84px;height:84px;margin-left:auto}.qrb svg{width:84px;height:84px}.out{position:absolute;right:26px;top:30px;border:3px solid #059669;color:#059669;font-weight:800;font-size:15px;padding:3px 10px;border-radius:6px;transform:rotate(-8deg);letter-spacing:.06em;background:#fff}.box{position:relative}.bt{display:flex;align-items:flex-end;gap:10px}.bt .sig{flex:1}
 .ft{margin-top:12px;text-align:center;font-size:11px;color:#666;border-top:1px solid #d6dbe6;padding-top:6px}.nt{text-align:center;font-size:11px;color:#b91c1c;margin-top:6px}
-</style></head><body><div class="box">
+</style></head><body><div class="pg"><div class="box">
 <div class="hd">${logo}<div><div class="n">${h(s.businessName || 'My Business')}</div>${s.businessDesc ? `<div class="sm">${h(String(s.businessDesc).slice(0, 70))}</div>` : ''}${s.phone ? `<div class="sm">${h(s.phone)}</div>` : ''}</div></div>
 <div class="ttl"><span class="t">GATE PASS</span><span class="u">گیٹ پاس</span></div>
 ${outStamp}<div class="meta"><div>No.<b>${h(g.number)}</b>${g.invoiceNo || g.sourceNo ? `<small style="color:#555">${g.invoiceNo ? 'Invoice ' + h(g.invoiceNo) : h(g.sourceNo)}</small>` : ''}</div><div>Date<b>${h(fmtDate(g.date))}</b></div><div>Time<b>${h(fmtTime(g.date))}</b></div></div>
@@ -54,8 +94,8 @@ ${g.vehicle ? `<div class="note"><i>Vehicle / driver</i>${h(g.vehicle)}</div>` :
 <div class="fill"></div>
 <div class="bt"><div class="sig"><div><b>${h(g.maker || '')}</b>Prepared by</div><div><b>${h(g.outBy || '')}</b>Gate / Checked by</div><div><b>&nbsp;</b>Received by</div></div>${qr ? `<div class="qrb">${qr}</div>` : ''}</div>
 ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
-</div></body></html>`;
-    return { html, W, H: Hh };
+</div></div></body></html>`;
+    return { html, W, H: Hh, mm: PP.mm };
   }
 
   function qrSvg(text, px) {
@@ -70,7 +110,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   // shared by the Delivery Challan screen
   E.slipTools = {
     print: html => T().printHTML(html),
-    async pdf(b, name) { const r = await T().renderRaw(b, 2), cv = r.canvas, { jsPDF } = window.jspdf, mmW = 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
+    async pdf(b, name) { const r = await T().renderRaw(b, 2), cv = r.canvas, { jsPDF } = window.jspdf, mmW = b.mm || 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
     async image(b, name) { const r = await T().renderRaw(b, 2), blob = await new Promise(x => r.canvas.toBlob(x, 'image/png')), f = new File([blob], name + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } save(blob, f.name); },
     fmtDate, fmtTime, qtyTxt
   };
@@ -142,6 +182,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       <div class="doc-card" style="margin:10px 0">${g.lines.map(l => `<div class="tot-row"><span>${h(l.name)}</span><b>${h(qtyTxt(l.qty))}${l.unit ? ' ' + h(l.unit) : ''}</b></div>`).join('')}</div>
       ${g.out ? `<div class="doc-card" style="margin:0 0 8px"><b style="color:#059669">Out ✓</b> ${h(fmtDate(g.out))} ${h(fmtTime(g.out))}${g.outBy ? ' · ' + h(g.outBy) : ''} <a data-action="gp-unout" data-id="${g.id}" style="float:right;font-size:12px">Undo</a></div>` : `<button class="btn btn-primary btn-block" style="margin-bottom:8px" data-action="gp-out" data-id="${g.id}">Mark goods OUT (gate)</button>`}
       ${g.invoiceNo ? `<div class="doc-card" style="margin:0 0 8px">Invoice <b>${h(g.invoiceNo)}</b> <a data-action="gp-view-inv" data-id="${g.id}" style="float:right;font-size:12px">Open</a></div>` : `<button class="btn btn-secondary btn-block" style="margin-bottom:8px" data-action="gp-invoice" data-id="${g.id}">Make invoice from this gate pass</button>`}
+      ${E.paperChips()}
       <div class="form-row"><button class="btn btn-outline" data-action="gp-print" data-id="${g.id}">Print</button><button class="btn btn-outline" data-action="gp-pdf" data-id="${g.id}">PDF</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-outline" data-action="gp-img" data-id="${g.id}">Image</button><button class="btn btn-outline" data-action="gp-wa" data-id="${g.id}">WhatsApp</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-secondary" data-action="gp-edit-go" data-id="${g.id}">Edit</button><button class="btn btn-secondary" data-action="gp-del" data-id="${g.id}"><span style="color:#EF1A3C">Delete</span></button></div></div>`);
@@ -169,9 +210,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   A['gp-pdf'] = async t => {
     const g = find(t.dataset.id); if (!g || !need()) return; toast('Making PDF…');
     try {
-      const cv = await toCanvas(g), { jsPDF } = window.jspdf, mmW = 148, mmH = mmW * cv.height / cv.width;
-      const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH);
-      save(doc.output('blob'), fileBase(g) + '.pdf'); toast('PDF downloaded');
+      await E.slipTools.pdf(slipHTML(g), fileBase(g)); toast('PDF downloaded');
     } catch (e) { console.error(e); toast('PDF failed – try Print'); }
   };
   A['gp-img'] = async t => {

@@ -1240,7 +1240,7 @@
     if (action === 'pay-in') return 'receive_payment';
     if (action === 'pay-out') return 'purchases';
     if (/^(new-return|return-from-invoice)/.test(action)) return 'returns';
-    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate|gp-|dc-)/.test(action)) return 'sales';
+    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate|gp-|dc-|pp-|sr-)/.test(action)) return 'sales';
     if (/^(export-data|import-data|csv-|open-csv|backup-)/.test(action)) return 'export';
     if (/^(pin-|staff-|cloud-auth|change-password|do-change-password|sign-out-user|clear-data|db-)/.test(action)) return 'owner';
     if (STAFF_BLOCK.test(action)) return 'settings';
@@ -2001,6 +2001,9 @@
       }
       if (l) l.qty = next; else {
         let _price = isPur ? (p.cost || 0) : p.price;
+        let _pp = null;
+        if (!isPur && !isEst) { const pcid = (document.querySelector('[name="customerId"]') || {}).value; if (pcid && window.BillauraExt && BillauraExt.partyPrice) _pp = BillauraExt.partyPrice(pcid, p.id); }
+        if (_pp != null) _price = _pp; else
         if (settings.enableLastSalePrice && !isPur && !isEst) {
           const cid = (document.querySelector('[name="customerId"]') || {}).value;
           if (cid) { const last = invoices.filter(i => i.customerId === cid && (i.docType || 'sale') === 'sale').sort((a, b) => new Date(b.date) - new Date(a.date)).map(i => (i.items || []).find(x => x.productId === p.id)).find(Boolean); if (last) _price = last.price; }
@@ -2050,7 +2053,7 @@
       recalc();
     });
 
-    { const cs = document.querySelector('[name="customerId"]'); if (cs) cs.addEventListener('change', () => recalc());
+    { const cs = document.querySelector('[name="customerId"]'); if (cs) cs.addEventListener('change', () => { try { if (window.BillauraExt && BillauraExt.partyPrice && !isPur) { let n = 0; lines.forEach(l => { const pr = products.find(x => x.id === l.productId), sp = BillauraExt.partyPrice(cs.value, l.productId); if (pr && sp != null && Math.abs(l.price - pr.price) < 0.005 && sp !== l.price) { l.price = sp; n++; } }); if (n) { renderLines(); toast('Special prices applied (' + n + ')'); } } } catch (e) {} recalc(); });
       const uc = document.getElementById('useCredit'); if (uc) uc.addEventListener('change', () => recalc()); }
     ['discIn', 'taxIn', 'chIn', 'roundIn', 'paidIn'].forEach(id => {
       const el = document.getElementById(id);
@@ -2157,6 +2160,10 @@
       if (isSaleDoc && paidAmount > c.total + 0.001) {
         const ex = round2(paidAmount - c.total);
         if (!(await askConfirm(settings.currency + ' ' + money(ex) + ' is more than the bill total. Keep the extra as customer credit (you owe it back or adjust it on their next bill)?', { title: 'Extra payment' }))) return;
+      }
+      if (isSaleDoc && window.BillauraExt && BillauraExt.creditCheck) {
+        const lc = customers.find(x => x.id === fd.get('customerId'));
+        if (lc && !(await BillauraExt.creditCheck(lc, round2(c.total - paidAmount)))) return;
       }
       const paymentStatus = paidAmount >= c.total && c.total > 0 ? 'paid' : (paidAmount > 0 ? 'partial' : 'unpaid');
 
@@ -2404,6 +2411,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             <div class="stat-card"><div class="stat-label">Total Sales</div><div class="stat-value primary">${settings.currency} ${money(bal.total)}</div></div>
             <div class="stat-card"><div class="stat-label">${bal.credit > 0 ? 'Credit (we owe)' : 'Due'}</div><div class="stat-value ${bal.due > 0 ? 'danger' : 'success'}">${settings.currency} ${money(bal.credit > 0 ? bal.credit : bal.due)}</div></div>
           </div>
+          ${window.BillauraExt && BillauraExt.creditInfo ? BillauraExt.creditInfo(cust) : ''}
           <div class="section-header"><h2 class="section-title">Invoice history</h2></div>
           ${custInvoices.length === 0 ? '<div class="text-secondary text-sm">No invoices yet</div>' :
             `<div class="list">${custInvoices.map(inv => {
@@ -2426,7 +2434,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             ${bal.due > 0 ? `<button class="btn btn-secondary" style="flex:1" data-action="remind-customer" data-id="${cust.id}">Remind</button>` : ''}
           </div>
           <div class="flex gap-12 mt-12">
-            <button class="btn btn-secondary btn-block" data-action="edit-customer" data-id="${cust.id}">Edit</button>
+            <button class="btn btn-secondary" style="flex:1" data-action="edit-customer" data-id="${cust.id}">Edit</button>
+            <button class="btn btn-secondary" style="flex:1" data-action="pp-open" data-id="${cust.id}">Special prices${cust.prices && Object.keys(cust.prices).length ? ' (' + Object.keys(cust.prices).length + ')' : ''}</button>
           </div>
         </div>
       </div>`;
@@ -5605,6 +5614,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <input class="form-input" name="tin" maxlength="30" value="${escapeHtml(c ? (c.tin || '') : '')}" /></div>` : ''}
         ${settings.enablePartyGrouping ? `<div class="form-group"><label class="form-label">Party group</label>
           <input class="form-input" name="group" maxlength="40" value="${escapeHtml(c ? (c.group || '') : '')}" placeholder="e.g. Retail, Wholesale" /></div>` : ''}
+        <div class="form-group"><label class="form-label">Credit limit (optional)</label>
+          <input class="form-input" name="creditLimit" type="number" inputmode="decimal" min="0" step="any" value="${c && c.creditLimit ? c.creditLimit : ''}" placeholder="Max amount this party may owe – blank = no limit" /></div>
         ${extraFieldsHTML('partyFields', c && c.extra)}
         <div class="form-group"><label class="form-label">Notes</label>
           <input class="form-input" name="notes" maxlength="160" value="${escapeHtml(c ? (c.notes || '') : '')}" /></div>
@@ -5621,6 +5632,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (dup) { toast('A party with this name already exists'); return; }
       const rec = { name, phone: String(fd.get('phone') || '').trim(), address: String(fd.get('address') || '').trim(), notes: String(fd.get('notes') || '').trim(), extra: readExtra(f) };
       ['billingName', 'shipping', 'tin', 'group'].forEach(k => { if (fd.has(k)) rec[k] = String(fd.get(k) || '').trim(); });
+      { const cl = parseFloat(fd.get('creditLimit')); rec.creditLimit = cl > 0 ? cl : undefined; }
       if (c) {
         // keep old invoices attached when the name changes
         const oldName = c.name;
@@ -8513,7 +8525,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },
     uid, round2, money, escapeHtml, formatDate, initials, ico, toast, askConfirm, closeModal, modalShell, persist, setView, render,
-    can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
+    openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
