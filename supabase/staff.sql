@@ -94,6 +94,45 @@ begin
   end if;
   if oldj is not null and coalesce(array_length(ch, 1), 0) = 0 then return new; end if;
 
+  -- Without the "discount" permission: no discount, no catalog item below its price, and the total must add up
+  if tg_table_name = 'invoices' and not ('discount' = any (pr.staff_perms))
+     and coalesce(newj ->> 'doc_type', 'sale') in ('sale', 'estimate', 'quotation', 'order', 'proforma', '')
+     and (oldj is null or ch && array['items', 'meta', 'total']) then
+    declare
+      m    jsonb := coalesce(newj -> 'meta', '{}'::jsonb);
+      it   jsonb;
+      sub  numeric := 0;
+      lim  numeric;
+      pp   numeric;
+      pid  text;
+    begin
+      if coalesce(nullif(m ->> 'discount', '')::numeric, 0) > 0.001 then
+        raise exception 'STAFF_DENIED: you are not allowed to give a discount' using errcode = '42501';
+      end if;
+      for it in select * from jsonb_array_elements(case when jsonb_typeof(newj -> 'items') = 'array' then newj -> 'items' else '[]'::jsonb end) loop
+        sub := sub + coalesce(nullif(it ->> 'price', '')::numeric, 0) * coalesce(nullif(it ->> 'qty', '')::numeric, 0);
+        pid := nullif(it ->> 'productId', '');
+        if pid is not null then
+          select price into lim from public.products where id = pid and shop_id = (select shop_id from public.profiles where id = auth.uid());
+          if lim is not null then
+            select nullif(c.meta -> 'prices' ->> pid, '')::numeric into pp from public.customers c where c.id = newj ->> 'customer_id';
+            if pp is not null then lim := least(lim, pp); end if;
+            if coalesce(nullif(it ->> 'price', '')::numeric, 0) < lim - 0.001 then
+              raise exception 'STAFF_DENIED: you are not allowed to sell % below its price', coalesce(it ->> 'name', 'an item') using errcode = '42501';
+            end if;
+          end if;
+        end if;
+      end loop;
+      -- total = items - discount + tax (unless tax is already inside the prices) + charges + round-off
+      if abs(coalesce((newj ->> 'total')::numeric, 0)
+           - (sub - coalesce(nullif(m ->> 'discount', '')::numeric, 0)
+                  + case when coalesce((m ->> 'inclTax')::boolean, false) then 0 else coalesce(nullif(m ->> 'tax', '')::numeric, 0) end
+                  + coalesce(nullif(m ->> 'charges', '')::numeric, 0) + coalesce(nullif(m ->> 'roundOff', '')::numeric, 0))) > 0.06 then
+        raise exception 'STAFF_DENIED: the bill total does not match its items' using errcode = '42501';
+      end if;
+    end;
+  end if;
+
   if tg_table_name = 'products' then
     if oldj is not null and ch <@ array['stock', 'updated_at'] then
       ok := pr.staff_perms && array['sales', 'returns', 'purchases', 'items_edit'];   -- stock moves with sales / returns / purchases
@@ -133,6 +172,24 @@ begin
 end;
 $$;
 
+-- 4b) What a staff login may READ (rows they have no permission for simply come back empty)
+create or replace function public.staff_can_read(tbl text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select case
+      when p.staff_role is null then true
+      when coalesce(p.disabled, false) then false
+      else p.staff_perms && case tbl
+        when 'products'        then array['items_view', 'items_edit', 'sales', 'returns', 'purchases', 'reports']
+        when 'customers'       then array['parties', 'sales', 'returns', 'receive_payment', 'reports']
+        when 'suppliers'       then array['purchases', 'parties', 'reports']
+        when 'invoices'        then array['sales', 'returns', 'receive_payment', 'reports']
+        when 'purchases'       then array['purchases', 'reports', 'banks']
+        when 'expenses'        then array['expenses', 'reports', 'banks']
+        when 'stock_movements' then array['items_view', 'items_edit', 'sales', 'returns', 'purchases', 'reports']
+        else array[]::text[] end
+    end from public.profiles p where p.id = auth.uid()), true);
+$$;
+
 do $$
 declare t text;
 begin
@@ -140,9 +197,9 @@ begin
     if to_regclass('public.' || t) is not null then
       execute format('drop trigger if exists trg_enforce_staff_write on public.%I', t);
       execute format('create trigger trg_enforce_staff_write before insert or update or delete on public.%I for each row execute procedure public.enforce_staff_write()', t);
-      -- a disabled staff login can no longer read the shop's data
       execute format('drop policy if exists staff_active on public.%I', t);
-      execute format('create policy staff_active on public.%I as restrictive for select to authenticated using ((select not public.staff_disabled()))', t);
+      execute format('drop policy if exists staff_read on public.%I', t);
+      execute format('create policy staff_read on public.%I as restrictive for select to authenticated using ((select public.staff_can_read(%L)))', t, t);
     end if;
   end loop;
 end $$;

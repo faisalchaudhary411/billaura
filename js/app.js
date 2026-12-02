@@ -1391,6 +1391,10 @@
       <div class="doc-card" style="margin:0 16px 12px"><div style="font-weight:800;font-size:1.05rem">${on ? '🔒 App lock is ON' : '🔓 App lock is OFF'}</div>
         <div class="text-sm text-secondary" style="margin-top:4px">${on ? 'The app asks for a PIN when you open it.' + (staffList().length ? ' ' + staffList().length + ' staff user(s).' : ' No staff users yet.') : 'Protect your shop data with a 4-digit PIN, and give your staff a limited login.'}</div>
         ${pro ? '' : '<div class="text-sm" style="color:#B45309;margin-top:8px">PIN lock and staff mode need the Pro or Lifetime plan.</div>'}</div>
+      <div class="doc-card" style="margin:0 16px 12px;border:1.5px solid var(--primary)"><div style="font-weight:800">👥 Staff accounts (recommended)</div>
+        <div class="text-sm text-secondary" style="margin:4px 0 10px">Give each staff member their own email and password. Their permissions are enforced on the server and work on every device.</div>
+        <button type="button" class="btn btn-primary btn-block" data-view="staff-accounts">Open Staff accounts</button></div>
+      <div class="text-sm text-secondary" style="padding:0 16px 6px;font-weight:700">Shared-device PIN lock (older method)</div>
       <div class="list-group">
         ${row(on ? 'Change owner PIN' : 'Set owner PIN', 'data-action="pin-set-owner"')}
         ${on ? staffList().map(x => `<div class="list-row" style="cursor:default"><div class="list-row-left"><div><div class="list-row-label">👤 ${escapeHtml(x.name)}</div><div class="list-row-sub">${escapeHtml((ROLES[x.role] || ROLES.cashier).name)}</div></div></div><div class="list-row-right" style="display:flex;gap:6px"><button class="chip-btn" data-action="staff-perms" data-id="${x.id}">Role</button><button class="chip-btn" data-action="staff-edit" data-id="${x.id}">Change PIN</button><button class="chip-btn" style="color:#E11D48" data-action="staff-del" data-id="${x.id}">Remove</button></div></div>`).join('') : ''}
@@ -2007,7 +2011,7 @@
         let _pp = null;
         if (!isPur && !isEst) { const pcid = (document.querySelector('[name="customerId"]') || {}).value; if (pcid && window.BillauraExt && BillauraExt.partyPrice) _pp = BillauraExt.partyPrice(pcid, p.id); }
         if (_pp != null) _price = _pp; else
-        if (settings.enableLastSalePrice && !isPur && !isEst) {
+        if (settings.enableLastSalePrice && !isPur && !isEst && can('discount')) {
           const cid = (document.querySelector('[name="customerId"]') || {}).value;
           if (cid) { const last = invoices.filter(i => i.customerId === cid && (i.docType || 'sale') === 'sale').sort((a, b) => new Date(b.date) - new Date(a.date)).map(i => (i.items || []).find(x => x.productId === p.id)).find(Boolean); if (last) _price = last.price; }
         }
@@ -7545,6 +7549,17 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return currentView !== 'create-invoice' && currentView !== 'business-profile' && !typing && !(modal && modal.innerHTML.trim());
   }
 
+  // Same table as staff_can_read() in supabase/staff.sql
+  const STAFF_READ = {
+    products: ['items_view', 'items_edit', 'sales', 'returns', 'purchases', 'reports'], customers: ['parties', 'sales', 'returns', 'receive_payment', 'reports'],
+    suppliers: ['purchases', 'parties', 'reports'], invoices: ['sales', 'returns', 'receive_payment', 'reports'], purchases: ['purchases', 'reports', 'banks'],
+    expenses: ['expenses', 'reports', 'banks'], stockMovements: ['items_view', 'items_edit', 'sales', 'returns', 'purchases', 'reports']
+  };
+  function deniedCollections() {
+    const cs = cloudStaff(); if (!cs) return new Set();
+    const pm = cs.staff_perms || [];
+    return new Set(Object.keys(STAFF_READ).filter(n => !STAFF_READ[n].some(p => pm.includes(p))));
+  }
   async function checkStaffAccess() {
     const before = cloudStaff(); if (!before) return;
     const was = JSON.stringify([before.staff_role, before.staff_perms, before.full_name]);
@@ -7587,7 +7602,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const _sigBefore = SYNC_COLLECTIONS.map(n => JSON.stringify(getList(n))).join('|') + JSON.stringify(settings);
       // ---- merge (synchronous) ----
       const changes = { tombs: JSON.parse(JSON.stringify(tombs)) };
+      const _deny = deniedCollections();
       SYNC_COLLECTIONS.forEach(n => {
+        if (_deny.has(n)) { setList(n, []); changes[n] = []; return; }   // staff: the server hides what their role may not read
         const m = mergeCollection(n, remote[DB_TABLE[n] || n] || { live: [], tombs: {} });
         setList(n, m.list);
         changes[n] = m.push;
