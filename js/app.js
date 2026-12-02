@@ -3059,6 +3059,10 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <div class="list-row-left"><div class="list-row-label">Business Profile</div></div>
           <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
         </div>
+        <div class="list-row" data-view="app-look">
+          <div class="list-row-left"><div class="list-row-label">App Theme</div><div class="list-row-sub">${escapeHtml((window.BillauraExt && BillauraExt.lookName && BillauraExt.lookName()) || 'Standard')}</div></div>
+          <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
         <div class="list-row" data-action="open-txn-settings">
           <div class="list-row-left"><div class="list-row-label">Transaction</div></div>
           <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
