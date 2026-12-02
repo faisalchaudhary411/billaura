@@ -1717,6 +1717,7 @@
           <div class="input-with-btn"><input type="number" class="form-input" id="recordPayInput" min="0" step="any" placeholder="Amount" />
             <button type="button" class="btn btn-primary btn-sm" style="height:48px" data-action="purchase-pay" data-id="${p.id}">Add</button></div>${modeChips('rpMode')}</div>
         <button class="btn btn-secondary btn-block mt-8" data-action="purchase-pay-full" data-id="${p.id}">Mark as Fully Paid</button>` : ''}
+        <button class="btn btn-outline btn-block mt-16" data-action="edit-doc" data-kind="pur" data-id="${p.id}">Edit purchase</button>
       </div></div>`;
   }
 
@@ -1907,6 +1908,7 @@
         <div class="save-bar" id="saveBar">
           <div><div class="doc-label" style="margin:0">Total</div><div class="save-total" id="saveTotal">${escapeHtml(cur)} 0</div></div>
           ${isSaleDoc ? '<button type="submit" class="btn btn-outline vs-share" id="shareSaveBtn" data-share="1" disabled>Share</button>' : ''}
+          ${isSaleDoc ? '<button type="submit" class="btn vs-savenew" id="saveNewBtn" disabled>Save &amp; New</button>' : ''}
           <button type="submit" class="btn btn-primary" id="createInvoiceBtn" disabled>${isPur ? 'Save Purchase' : isRet ? 'Save Return' : (isEst ? 'Save ' + estOf(docCtx).w : 'Save')}</button>
         </div>
       </form>
@@ -1955,6 +1957,7 @@
       if (q('saveTotal')) q('saveTotal').textContent = `${cur} ${money(c.total)}`;
       if (q('createInvoiceBtn')) q('createInvoiceBtn').disabled = !has;
       if (q('shareSaveBtn')) q('shareSaveBtn').disabled = !has;
+      if (q('saveNewBtn')) q('saveNewBtn').disabled = !has;
       if (q('paidFull') && q('paidFull').checked && q('paidIn')) q('paidIn').value = c.total || '';
       const rawPaid = Math.max(0, parseFloat(val('paidIn')) || 0);
       let creditUse = 0, over = 0;
@@ -2083,7 +2086,8 @@
         pf.addEventListener('change', sync); sync();
       }
       const sb = document.getElementById('shareSaveBtn'); if (sb) sb.addEventListener('click', () => { window._shareAfterSave = true; });
-      const cb = document.getElementById('createInvoiceBtn'); if (cb) cb.addEventListener('click', () => { window._shareAfterSave = false; }); }
+      const cb = document.getElementById('createInvoiceBtn'); if (cb) cb.addEventListener('click', () => { window._shareAfterSave = false; window._newAfterSave = false; });
+      const nb = document.getElementById('saveNewBtn'); if (nb) nb.addEventListener('click', () => { window._shareAfterSave = false; window._newAfterSave = true; }); }
     document.querySelectorAll('#discSeg button').forEach(b => b.addEventListener('click', () => {
       st.discType = b.dataset.dt;
       document.querySelectorAll('#discSeg button').forEach(x => x.classList.toggle('on', x === b));
@@ -2280,6 +2284,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (from && (from.challanId || from.gatepassId)) { try { window.BillauraExt && BillauraExt.onFromInvoiced && BillauraExt.onFromInvoiced(from, inv); } catch (e) {} }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
+      if (window._newAfterSave) { window._newAfterSave = false; window._shareAfterSave = false; setView('invoices'); setView('create-invoice'); return; }
       setView('invoices');
       if (window._shareAfterSave) { window._shareAfterSave = false; openShareSheet(inv); }
       else if (settings.enableInvoicePreview !== false) openInvoiceDetail(inv);
@@ -2400,6 +2405,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
 
   function openCustomerDetail(cust) {
+    if (window.BillauraExt && BillauraExt.partyPage && BillauraExt.partyPage(cust)) return;
     const bal = customerBalance(cust.id, cust.name, cust.phone);
     const custInvoices = invoices.filter(inv =>
       invoiceBelongsToCustomer(inv, cust.id, cust.name, cust.phone)
@@ -3059,10 +3065,6 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <div class="list-row-left"><div class="list-row-label">Business Profile</div></div>
           <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
         </div>
-        <div class="list-row" data-view="app-look">
-          <div class="list-row-left"><div class="list-row-label">App Theme</div><div class="list-row-sub">${escapeHtml((window.BillauraExt && BillauraExt.lookName && BillauraExt.lookName()) || 'Standard')}</div></div>
-          <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-        </div>
         <div class="list-row" data-action="open-txn-settings">
           <div class="list-row-left"><div class="list-row-label">Transaction</div></div>
           <svg class="list-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
@@ -3440,6 +3442,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <div class="list-row-right text-secondary">${settings.dateFormat || 'dd/MM/yyyy'}</div>
         </div>
         ${toggleRow('Show warning for unsaved changes', 'warnUnsaved')}
+        <div class="list-row" data-action="look-menu"><div class="list-row-left"><div class="list-row-label">Change Billaura Theme</div></div><div class="list-row-right text-secondary">${escapeHtml((window.BillauraExt && BillauraExt.lookName && BillauraExt.lookName()) || 'Standard')} ▾</div></div>
       </div>
       <div class="section-title">Security</div>
       <div class="list-group">
@@ -4399,6 +4402,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           </div>
           <button class="btn btn-secondary btn-block mt-8" data-action="mark-paid" data-id="${inv.id}">${inv.docType === 'return' ? 'Mark as Fully Refunded' : 'Mark as Fully Paid'}</button>
           ` : ''}
+          <button class="btn btn-outline btn-block mt-16" data-action="edit-doc" data-kind="inv" data-id="${inv.id}">Edit ${escapeHtml(docWord(inv).toLowerCase())}</button>
           <div class="dl-grid mt-20">
             <button class="btn btn-primary" data-action="pdf-invoice" data-id="${inv.id}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg> Download PDF</button>
             <button class="btn btn-secondary" data-action="download-image" data-id="${inv.id}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg> Download Image</button>
@@ -5913,6 +5917,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function sheetItem(ic, label, attr, crown) { if (!attrAllowed(attr)) return ''; return `<button class="ql" ${attr}><div class="ql-ic">${ico(ic)}${crown ? `<span class="crown">${ico('crown')}</span>` : ''}</div><span>${label}</span></button>`; }
   function openAddTxnSheet() {
+    if (window.BillauraExt && BillauraExt.addSheet && BillauraExt.addSheet()) return;
     sheet(`<div class="sheet-grid">${sheetItem('sale', 'Sale', 'data-view="create-invoice"')}${sheetItem('cart', 'Purchase', 'data-action="new-purchase"')}
       ${sheetItem('cash', 'Payment-In', 'data-action="pay-in"')}${sheetItem('wallet', 'Payment-Out', 'data-action="pay-out"')}
       ${sheetItem('docs', 'Sale Return', 'data-action="new-return"')}${sheetItem('report', 'Quotation', 'data-action="new-estimate" data-kind="quotation"')}${sheetItem('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"')}${sheetItem('report', 'Proforma', 'data-action="new-estimate" data-kind="proforma"')}${sheetItem('print', 'Gate Pass', 'data-view="gp-list"')}${sheetItem('docs', 'Delivery Challan', 'data-view="dc-list"')}
