@@ -370,3 +370,11 @@ html.tr-on .ed-form .save-bar .vs-savenew, html.tr-on .tv-bar .vs-savenew { bord
 /* bottom bars of gate pass / challan / POS sit on the screen edge when the bottom nav is hidden */
 html.tr-on .pos-cart { bottom: var(--safe-bottom, 0px) !important; }
 html.tr-on .pos-cart ~ *, html.tr-on .gp-form, html.tr-on .dc-form { scroll-margin-bottom: 90px; }
+/* Business profile bar sits on the screen edge when the bottom nav is hidden; keep the content clear of it */
+html.tr-on .bp-bar { bottom: 0 !important; padding-bottom: var(--safe-bottom, 0px); height: calc(54px + var(--safe-bottom, 0px)); max-width: none; }
+html.tr-on .bp-bar .bp-save { background: var(--tr-r, #E0153A); color: #fff; }
+html.tr-on [data-tr-view="business-profile"] .app-content { padding-bottom: 90px; }
+/* the bottom nav is hidden in Trending/Modern: nothing should reserve room for it */
+html.tr-on { --nav-height: 0px; }
+html.tr-on .fab-pill { bottom: calc(16px + var(--safe-bottom, 0px)); }
+html.tr-on .brk-bar { bottom: var(--safe-bottom, 0px); }
