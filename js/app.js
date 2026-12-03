@@ -1690,6 +1690,7 @@
   }
 
   function openPurchaseDetail(p) {
+    if (window.BillauraExt && BillauraExt.openDoc && BillauraExt.openDoc('pur', p)) return;
     const paid = p.paidAmount || 0, due = Math.max(0, round2((p.total || 0) - paid));
     const x = invExtraRows(p);
     const pays = (p.meta && p.meta.payments) || [];
@@ -2287,7 +2288,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (window._newAfterSave) { window._newAfterSave = false; window._shareAfterSave = false; setView('invoices'); setView('create-invoice'); return; }
       setView('invoices');
       if (window._shareAfterSave) { window._shareAfterSave = false; openShareSheet(inv); }
-      else if (settings.enableInvoicePreview !== false) openInvoiceDetail(inv);
+      else if (settings.enableInvoicePreview !== false) { window._tvTab = 'preview'; openInvoiceDetail(inv); }
     });
   }
 
@@ -4349,6 +4350,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   // ---------- Invoice Detail + PDF + Image Share + Print ----------
   function openInvoiceDetail(inv) {
+    if (window.BillauraExt && BillauraExt.openDoc && BillauraExt.openDoc('inv', inv)) return;
     const itemsHtml = inv.items.map(it => `
       <div class="summary-row"><span>${escapeHtml(it.name)} × ${it.qty}</span><span>${settings.currency} ${money(it.price * it.qty)}</span></div>`).join('');
     const paid = inv.paidAmount || 0;
@@ -8569,7 +8571,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },
     uid, round2, money, escapeHtml, formatDate, initials, ico, toast, askConfirm, closeModal, modalShell, persist, setView, render,
     syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
-    openInvoiceDetail, openShareSheet, openPurchaseDetail, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
+    openInvoiceDetail, openShareSheet, openPurchaseDetail, tplCtx, docWord, invExtraRows, generatePDF, modeChips, supplierBalance, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
     setDocCtx(c) { docCtx = c; },

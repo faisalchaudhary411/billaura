@@ -72,7 +72,7 @@
     const paid = Number(inv.paidAmount) || 0, total = Number(inv.total) || 0, due = Math.max(0, total - paid);
     const isEst = inv.docType === 'estimate', isRet = inv.docType === 'return';
     const EW = ({ order: 'Sale Order', proforma: 'Proforma Invoice' }[m.kind] || 'Quotation');
-    const title = o.deliveryNote ? 'Delivery Note' : isRet ? 'Credit Note' : isEst ? EW : 'Invoice';
+    const title = (oIn && oIn.title) ? oIn.title : o.deliveryNote ? 'Delivery Note' : isRet ? 'Credit Note' : isEst ? EW : 'Invoice';
     const status = isEst ? EW.toUpperCase() : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
     const stColor = status === 'PAID' ? '#059669' : status === 'PARTIAL' ? '#d97706' : isEst ? '#6B7280' : '#dc2626';
     const prods = ctx.products || [];
@@ -385,5 +385,5 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
     try { return await window.html2canvas(host.firstChild, { scale: 3, backgroundColor: null, useCORS: true }); } finally { host.remove(); }
   }
 
-  window.BillauraTemplates = { printHTML, renderRaw, INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
+  window.BillauraTemplates = { build, printHTML, renderRaw, INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
 })();

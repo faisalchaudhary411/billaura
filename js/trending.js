@@ -41,7 +41,7 @@
       let get = 0, pay = 0;
       c.customers.forEach(x => { const b = c.customerBalance(x.id, x.name, x.phone); get += b.due || 0; pay += b.credit || 0; });
       c.suppliers.forEach(x => { pay += supBal(x); });
-      const head = `<div class="tr-sum"><div><span>You'll get</span><b style="color:#13B97A">${cur()} ${m(get)}</b></div><div><span>You'll give</span><b style="color:#EF1A3C">${cur()} ${m(pay)}</b></div></div>`;
+      const head = '';
       return head + (ps.length ? ps.map(p => { let amt = 0, get1 = true; if (p.t === 'c') { const b = c.customerBalance(p.x.id, p.x.name, p.x.phone); amt = b.due || b.credit; get1 = b.due > 0 || !b.credit; } else { amt = supBal(p.x); get1 = false; }
         return `<div class="tr-row" data-action="${p.t === 'c' ? 'view-customer' : 'view-supplier'}" data-id="${h(p.x.id)}"><div class="tr-av">${h(c.initials ? c.initials(p.x.name) : p.x.name.slice(0, 1))}</div><div class="tr-grow"><b>${h(p.x.name)}</b><small>${p.t === 'c' ? 'Customer' : 'Supplier'}${p.x.phone ? ' · ' + h(p.x.phone) : ''}</small></div><span style="font-weight:700;color:${amt ? (get1 ? '#13B97A' : '#EF1A3C') : '#8F95A8'}">${amt ? cur() + ' ' + m(amt) : '—'}</span></div>`; }).join('') : '<div class="art-empty"><div>No parties yet.</div></div>');
     }
@@ -55,44 +55,77 @@
   function homeHTML() {
     const tab = (k, label, ok) => ok === false ? '' : `<button class="tr-tab${TAB === k ? ' active' : ''}" data-action="tr-tab" data-v="${k}">${label}</button>`;
     const addBtn = TAB === 'party' ? `<button class="tr-new" data-action="add-customer">+ New Party</button>` : TAB === 'items' ? (can('items_edit') ? `<button class="tr-new" data-action="add-product">+ New Item</button>` : '') : '';
-    return `<div class="tr-home fade-in"><div class="tr-tabs">${tab('party', 'Parties', can('parties') || can('sales'))}${tab('txn', 'Transactions')}${tab('items', 'Items', can('items_view') || can('sales'))}</div>
+    const c = C(), now = new Date(); let get = 0, sale = 0;
+    c.customers.forEach(x => { try { get += c.customerBalance(x.id, x.name, x.phone).due || 0; } catch (e) {} });
+    c.invoices.forEach(i => { const d = new Date(i.date), g = c.docSign(i); if (g && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) sale += g * (i.total || 0); });
+    const cards = `<div class="tr-stats"><div class="tr-stat"><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#13B97A" stroke-width="2.4"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 8 17 17 8 17"/></svg>You'll Get</span><b>${cur()} ${m(get)}</b></div>
+      <div class="tr-stat"><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="2.2"><path d="M6 3h9l4 4v14H6z"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="14" y2="16"/></svg>Sale (${now.toLocaleString('en-US', { month: 'short' })})</span><b>${cur()} ${m(sale)}</b></div></div>`;
+    return `<div class="tr-home fade-in">${can('reports') || can('sales') ? cards : ''}<div class="tr-tabs">${tab('party', 'Parties', can('parties') || can('sales'))}${tab('txn', 'Transactions')}${tab('items', 'Items', can('items_view') || can('sales'))}</div>
       <div class="tr-searchrow"><div class="tr-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="trQ" data-in="tr-q" placeholder="Search ${TAB === 'txn' ? 'transactions' : TAB === 'party' ? 'parties' : 'items'}…" value="${h(Q)}" autocomplete="off"></div>${addBtn}</div>
       <div id="trList">${listHTML()}</div></div>
-      <div class="tr-fabs">${can('sales') ? `<button class="tr-plus" data-action="sheet-add-txn" aria-label="More transactions">${ico('plus')}</button><button class="tr-sale" data-view="create-invoice">Add Sale</button>` : ''}</div>`;
+      <div class="tr-fabs tr-pfabs">${can('receive_payment') ? '<button class="tr-pay-btn" data-action="pay-in">Take Payment</button>' : '<span></span>'}${can('sales') ? `<button class="tr-plus" data-action="sheet-add-txn" aria-label="More transactions">${ico('plus')}</button><button class="tr-sale" data-view="create-invoice">Add Sale</button>` : '<span></span>'}</div>`;
   }
   A['tr-tab'] = t => { TAB = t.dataset.v; Q = ''; C().render(); };
   E.inputs['tr-q'] = el => { Q = el.value; const l = document.getElementById('trList'); if (l) l.innerHTML = listHTML(); };
 
   // ---------------- drawer ----------------
+  const menuExtra = () => { // rows added by other modules (Counter Pack etc.)
+    try { const doc = new DOMParser().parseFromString((E.menuCard ? E.menuCard() : ''), 'text/html'); return [...doc.querySelectorAll('[data-view],[data-action]')].map(n => { const lab = (n.querySelector('.list-row-label') || n).textContent.trim().replace(/\s+/g, ' '); const a = n.dataset.view ? `data-view="${n.dataset.view}"` : `data-action="${n.dataset.action}"` + (n.dataset.kind ? ` data-kind="${n.dataset.kind}"` : ''); return lab ? [h(lab), a] : null; }).filter(Boolean); } catch (e) { return []; }
+  };
   const drawerRows = () => {
-    const s = C().settings, g = (k, ic, label, subs) => `<div class="tr-dr-row" data-action="tr-grp" data-g="${k}">${ico(ic)}<span>${label}</span><svg class="tr-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div><div class="tr-dr-sub" id="trg-${k}" hidden>${subs.filter(Boolean).map(x => `<div class="tr-dr-subrow" ${x[1]}>${x[0]}</div>`).join('')}</div>`;
+    const S = C().settings, g = (k, ic, label, subs) => { subs = subs.filter(Boolean); return subs.length ? `<div class="tr-dr-row" data-action="tr-grp" data-g="${k}">${ico(ic)}<span>${label}</span><svg class="tr-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div><div class="tr-dr-sub" id="trg-${k}" hidden>${subs.map(x => `<div class="tr-dr-subrow" ${x[1]}>${x[0]}</div>`).join('')}</div>` : ''; };
     const r = (ic, label, attr, ok, plus) => ok === false ? '' : `<div class="tr-dr-row" ${attr}>${ico(ic)}<span>${label}</span>${plus ? `<span class="tr-plus-c" data-action="${plus}">+</span>` : ''}</div>`;
-    const sale = can('sales');
+    const sep = '<div class="tr-dr-sep"></div>', stf = C().isStaff();
+    const desk = location.protocol === 'billaura:' ? '' : '<div class="tr-dr-foot" data-action="desktop-info"><span>&#9635;</span> Get Desktop billing software</div>';
+    if (stf) {
+      const out = (window.HisablyCloud && HisablyCloud.staffProfile && HisablyCloud.staffProfile()) ? r('lock', 'Sign out', 'data-action="sa-signout"') : r('lock', 'Lock app / switch user', 'data-action="lock-now"');
+      const ex = []; try { (E.staffRows ? E.staffRows() : []).forEach(x => { if (x[0] !== 'Sign out') ex.push(x); }); } catch (e) {}
+      return [
+        r('home', 'Home', 'data-view="home"'),
+        r('users', 'Customers', 'data-view="customers"', can('parties')),
+        r('box', 'Items', 'data-action="tr-items"', can('items_view') || can('sales')),
+        r('chart', 'Business Dashboard', 'data-view="dashboard"', can('reports')),
+        r('report', 'Sale report', 'data-view="sale-report"', can('reports')),
+        r('wallet', 'Expenses', 'data-view="expenses"', can('expenses')),
+        r('cart', 'Purchases & suppliers', 'data-view="purchases"', can('purchases')),
+        r('bank', 'Bank accounts', 'data-view="banks"', can('banks')),
+        ex.length ? g('stx', 'inbox', 'More', ex.map(x => [h(x[0]), x[1]])) : '',
+        sep, r('sync', 'Sync now', 'data-action="cloud-sync-now"'), out
+      ].join('');
+    }
+    const extra = menuExtra();
     return [
-      g('party', 'users', 'Parties', [['Customers & suppliers', 'data-action="tr-parties"'], can('parties') ? ['+ Add customer', 'data-action="add-customer"'] : null]),
-      r('box', 'Items', 'data-action="tr-items"', can('items_view') || can('sales')),
+      g('party', 'users', 'Parties', [['Customers', 'data-view="customers"'], ['Suppliers', 'data-view="suppliers"'], ['+ Add customer', 'data-action="add-customer"'], ['Import Parties', 'data-action="import-parties"']]),
+      r('box', 'Items', 'data-action="tr-items"'),
       r('chart', 'Business Dashboard', 'data-view="dashboard"', can('reports')),
       r('report', 'Reports', 'data-view="reports"', can('reports')),
-      sale ? g('sale', 'sale', 'Sale', [['Sale invoices', 'data-view="invoices"'], ['Payment-In', 'data-view="payments-in"'], ['Sale return (credit note)', 'data-action="new-return"'], ['Sale order', 'data-action="new-estimate" data-kind="order"'], ['Estimate / quotation', 'data-action="new-estimate" data-kind="quotation"'], ['Proforma invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Delivery challan', 'data-view="dc-list"'], ['Gate pass', 'data-view="gp-list"']]) : '',
-      can('purchases') ? g('pur', 'cart', 'Purchase', [['Purchase bills', 'data-view="purchases"'], ['Payment-Out', 'data-view="payments-out"'], ['New purchase', 'data-action="new-purchase"']]) : '',
-      r('wallet', 'Expense', 'data-view="expenses"', can('expenses'), 'add-expense'),
-      can('banks') ? g('bank', 'bank', 'Cash & Bank', [['Bank accounts', 'data-view="banks"'], ['Cash in-hand', 'data-view="cash-in-hand"'], ['Day book', 'data-view="daybook-detail"']]) : '',
-      r('store', 'My Online Store', 'data-view="online-store"', can('settings')),
-      '<div class="tr-dr-sep"></div>',
-      r('sync', 'Sync &amp; Share', 'data-action="cloud-sync-now"'),
-      r('gear', 'Settings', 'data-view="settings"', can('settings')),
-      (can('export') || can('settings')) ? g('bk', 'sync', 'Backup/Restore', [['Auto Backup', 'data-action="auto-backup"'], ['Backup to phone', 'data-action="export-backup"'], ['Backup to e-mail', 'data-action="backup-email"'], ['Restore backup', 'data-action="import-data"']]) : '',
-      r('users', 'Account', 'data-view="account"', can('export') || can('settings')),
-      '<div class="tr-dr-sep"></div>',
-      r('crown', 'Plans &amp; Pricing', 'data-action="open-plans"', !C().isStaff())
-    ].join('');
+      g('sale', 'sale', 'Sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], S.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], S.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], S.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], S.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], S.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']]),
+      g('pur', 'cart', 'Purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment-Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"'], ['New purchase', 'data-action="new-purchase"']]),
+      r('wallet', 'Expense', 'data-view="expenses"', true, 'add-expense'),
+      r('chart', 'Other Income', 'data-view="other-income"'),
+      r('box', 'Stock Adjustment', 'data-view="stock-adjust"'),
+      r('box', 'Restock by Category', 'data-view="bulk-restock"'),
+      g('bank', 'bank', 'Cash & Bank', [['Bank Accounts', 'data-view="banks"'], ['Cash In-Hand', 'data-view="cash-in-hand"'], ['Cheques', 'data-view="cheques"'], ['Loan Accounts', 'data-view="loans"'], ['Day book', 'data-view="daybook-detail"']]),
+      r('store', 'My Online Store', 'data-view="online-store"'),
+      extra.length ? g('cp', 'inbox', 'Counter Pack', extra) : '',
+      sep,
+      r('sync', 'Sync &amp; Share', 'data-view="sync"'),
+      r('store', 'My Businesses', 'data-view="companies"'),
+      r('gear', 'Settings', 'data-view="settings"'),
+      g('bk', 'sync', 'Backup/Restore', [['Auto Backup', 'data-action="auto-backup"'], ['Backup to phone', 'data-action="export-backup"'], ['Backup to e-mail', 'data-action="backup-email"'], ['Restore backup', 'data-action="import-data"']]),
+      g('util', 'inbox', 'Utilities', [['Verify my data', 'data-view="verify"'], ['Open Calculator', 'data-action="open-calc"'], ['Import Items', 'data-action="bulk-tools"'], ['Bulk Update Tax Slab', 'data-action="bulk-tax"'], ['Export Items', 'data-action="bulk-export"'], ['Import Parties', 'data-action="import-parties"'], ['Recycle Bin', 'data-view="recycle"'], ['Close Financial Year', 'data-action="close-fy"'], ['Barcode Generator', 'data-view="barcode-gen"']]),
+      g('grow', 'sync', 'Grow Your Business', [['Payment Reminders', 'data-view="reminders"'], ['Business Card &amp; Profile', 'data-view="business-profile"'], ['Share Catalog', 'data-view="online-store"'], ['Shopify Sync', 'data-action="open-shopify"']]),
+      r('users', 'Account &amp; Data', 'data-view="account"'),
+      r('lock', 'App Lock &amp; Staff PIN', 'data-view="app-lock"'),
+      r('crown', 'Billaura Plans', 'data-action="open-plans"')
+    ].join('') + sep + (location.protocol === 'billaura:' ? '' : '<div class="tr-dr-row tr-dr-desk" data-action="desktop-info"><span class="tr-win">&#9635;</span><span>Get Desktop billing software</span></div>');
   };
   function openDrawer() {
     closeDrawer();
     const s = C().settings; let email = ''; try { const ss = window.HisablyCloud && HisablyCloud.getSession && HisablyCloud.getSession(); email = (ss && ss.user && ss.user.email) || ''; } catch (e) {}
     const d = document.createElement('div'); d.id = 'trDrawer'; d.className = 'tr-drawer';
-    d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head"><div class="tr-dr-logo">${ico('store')}</div><b>${h(s.businessName || 'My Business')}</b><span>${h(email)}</span></div>
-      <div class="tr-dr-list">${drawerRows()}</div><div class="tr-dr-foot" data-action="desktop-info"><span>▣</span> Get Desktop billing software</div></div>`;
+    d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head" ${C().isStaff() ? '' : 'data-action="open-account"'}><div class="tr-dr-logo">${ico('store')}</div><b>${h(s.businessName || 'My Business')}</b><span>${h(C().isStaff() ? (C().staffName() || email) : email)}</span></div>
+      <div class="tr-dr-list">${drawerRows()}</div></div>`;
     d.addEventListener('click', e => { const t = e.target.closest('[data-view],[data-action]'); if (t && t.dataset.action !== 'tr-grp' && t.dataset.action !== 'tr-close') setTimeout(closeDrawer, 0); });
     document.getElementById('app').appendChild(d); requestAnimationFrame(() => d.classList.add('open'));
   }
@@ -195,6 +228,27 @@
   }
   try { new MutationObserver(fullify).observe(document.getElementById('modalRoot'), { childList: true, subtree: true }); } catch (e) {}
 
+
+  // ---------------- Manage Companies ----------------
+  let COF = 'all';
+  A['tr-co-f'] = t => { COF = t.dataset.v; C().render(); };
+  A['tr-co-more'] = () => E.helpers.modal('More Options', `<div class="modal-body"><div class="tr-opt" data-action="tr-co-rename">Rename Company</div><div class="tr-opt" data-action="tr-co-details">View All Details</div><div class="tr-opt" data-action="add-company">Add another Company</div></div>`);
+  A['tr-co-rename'] = () => { E.helpers.modal('Rename Company', `<div class="modal-body"><div class="form-group"><label class="form-label">Company name</label><input class="form-input" id="trCoName" value="${h(C().settings.businessName || '')}" maxlength="80"></div><button class="btn btn-primary btn-block" data-action="tr-co-save">Save</button></div>`); };
+  A['tr-co-save'] = () => { const v = (document.getElementById('trCoName') || {}).value || ''; if (!v.trim()) { C().toast('Enter a name'); return; } C().settings.businessName = v.trim(); C().persist(); C().closeModal(); C().toast('Renamed'); C().render(); };
+  A['tr-co-details'] = () => { const c = C(), last = c.invoices.slice().sort((a, z) => new Date(z.date) - new Date(a.date))[0], wk = c.invoices.filter(i => Date.now() - new Date(i.date) < 7 * 864e5 && c.docSign(i) > 0).length; E.helpers.modal('View All Details', `<div class="modal-body tr-det"><p><span>Company</span> <b>${h(c.settings.businessName || '')}</b></p><p><span>Sales in last week</span> <b>${wk}</b></p><p><span>Last transaction date</span> <b>${last ? h(new Date(last.date).toLocaleDateString('en-GB')) : '—'}</b></p><p><span>Company type</span> <b>Original Company</b></p></div>`); };
+  ['tr-co-f', 'tr-co-more', 'tr-co-rename', 'tr-co-save', 'tr-co-details'].forEach(k => { E.perms[k] = 'settings'; });
+  E.inputs['tr-co-q'] = el => { const q = el.value.trim().toLowerCase(), n = (C().settings.businessName || '').toLowerCase(); document.querySelectorAll('.tr-co-list .co-card').forEach(x => { x.style.display = !q || n.includes(q) ? '' : 'none'; }); };
+  function decorateCompanies(el) {
+    const box = el.content; if (!box || box.querySelector('.tr-co-tools')) return;
+    const card = box.querySelector('.co-card'); if (!card) return;
+    const more = document.createElement('button'); more.className = 'tr-co-dots'; more.dataset.action = 'tr-co-more'; more.setAttribute('aria-label', 'More'); more.innerHTML = ST.dots; card.querySelector('.tags').appendChild(more);
+    const tools = document.createElement('div'); tools.className = 'tr-co-tools';
+    tools.innerHTML = `<div class="tr-search" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><input data-in="tr-co-q" placeholder="Search Companies" autocomplete="off"></div>
+      <div class="tr-co-pills">${[['all', 'All'], ['mine', 'My Companies'], ['shared', 'Shared Companies']].map(x => `<button class="${COF === x[0] ? 'on' : ''}" data-action="tr-co-f" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+    card.parentNode.insertBefore(tools, card); const wrap = document.createElement('div'); wrap.className = 'tr-co-list'; card.parentNode.insertBefore(wrap, card); wrap.appendChild(card);
+    if (COF === 'shared') { wrap.innerHTML = '<div class="art-empty"><div>No shared companies.</div></div>'; }
+  }
+
   // ---------------- header / page wiring ----------------
   const prev = E.afterRender;
   E.afterRender = function (view, el) {
@@ -208,6 +262,7 @@
       el.right.innerHTML = `<button class="icon-btn ${C().unread() ? 'header-dot' : ''}" data-view="notifications" aria-label="Notifications">${ico('bell')}</button>`;
     }
     document.documentElement.dataset.trView = view;
+    if (view === 'companies') decorateCompanies(el);
     if (view === 'notifications') {
       const bx = el.content; if (bx && !bx.querySelector('.tr-pills')) {
         const inner = bx.innerHTML;
