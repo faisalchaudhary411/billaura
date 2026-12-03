@@ -458,7 +458,7 @@
   // Never show developer-style errors to shop owners
   function friendlyMsg(m) {
     const t = String(m == null ? '' : m);
-    if (/failed to fetch|networkerror|load failed|network request|fetch failed/i.test(t)) return 'No internet connection. Check your connection and try again.';
+    if (/failed to fetch|networkerror|load failed|network request|fetch failed/i.test(t)) return navigator.onLine === false ? 'No internet connection. Check your connection and try again.' : 'Your internet works, but the Billaura cloud server cannot be reached right now. Try mobile data / another network, or try again later. Your data on this phone is safe.';
     if (/row-level security|permission denied|\brls\b/i.test(t)) return 'You are not allowed to do that. Please sign in again.';
     if (/\bjwt\b/i.test(t)) return 'Your session expired. Please sign in again.';
     if (/pgrst|does not exist|syntax error|violates|duplicate key|supabase|\bsql\b|edge function|deploy|\.md\b|\.js\b|typeerror|referenceerror|is not a function|undefined|cannot read|\bhttp \d{3}\b|\bdb (get|post|patch)/i.test(t)) return 'Something went wrong. Please try again. If it keeps happening, contact support.';
