@@ -1,5 +1,5 @@
 /* Hisably service worker – offline app shell + cached libraries */
-const CACHE = 'billaura-v113';
+const CACHE = 'billaura-v115';
 
 const LOCAL_ASSETS = [
   './',
@@ -81,7 +81,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // Supabase API / auth: never cache, never intercept
-  if (url.hostname.endsWith('supabase.co')) return;
+  if (url.hostname.endsWith('supabase.co') || url.hostname === 'billaura-api.faisalchaudhary411.workers.dev') return;
 
   const sameOrigin = url.origin === self.location.origin;
   const isCdn = CDN_HOSTS.includes(url.hostname);
