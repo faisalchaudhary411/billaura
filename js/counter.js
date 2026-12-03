@@ -133,7 +133,7 @@
   const P = Object.assign({ lines: [], name: '', phone: '', discType: 'amt', discValue: 0, exchange: null, filter: 'fav', q: '' }, lsGet(DRAFT, {}));
   const saveDraft = () => lsSet(DRAFT, { lines: P.lines, name: P.name, phone: P.phone, discType: P.discType, discValue: P.discValue, exchange: P.exchange });
   const posCalc = () => {
-    const c = C().calcDoc(P.lines, { discType: P.discType, discValue: P.discValue, taxRate: S().taxRate || 0, taxType: 'pct' });
+    const c = C().calcDoc(P.lines, { discType: P.discType, discValue: P.discValue, taxRate: S().taxRate || 0, taxType: 'pct', inclTax: !!S().taxInclDefault });
     const credit = P.exchange ? Math.min(P.exchange.amount, c.total) : 0;
     c.credit = r2(credit); c.payable = r2(c.total - credit); return c;
   };
@@ -297,7 +297,7 @@
     const paid = r2(o.pay.Cash + o.pay.Bank + o.pay.Online), total = calc.total;
     const credit = calc.credit, effPaid = r2(paid + credit);
     const modes = Object.keys(o.pay).filter(k => o.pay[k] > 0).sort((a, b) => o.pay[b] - o.pay[a]), main = modes[0] || 'Cash';
-    const meta = { subtotal: calc.sub, discount: calc.discount, discType: P.discType, discValue: Number(P.discValue) || 0, taxName: 'Tax', taxRate: calc.taxRate, taxType: 'pct', tax: calc.tax, inclTax: !!s.enableInclusiveTax, chargeLabel: '', charges: 0, roundOff: 0, paymentMode: paid > 0 ? main : '', pos: 1 };
+    const meta = { subtotal: calc.sub, discount: calc.discount, discType: P.discType, discValue: Number(P.discValue) || 0, taxName: 'Tax', taxRate: calc.taxRate, taxType: 'pct', tax: calc.tax, inclTax: !!s.taxInclDefault, chargeLabel: '', charges: 0, roundOff: 0, paymentMode: paid > 0 ? main : '', pos: 1 };
     if (s.shiftOpen) meta.shiftId = s.shiftOpen.id;
     E.stamp(meta);
     if (c.isStaff()) meta.by = c.staffName();

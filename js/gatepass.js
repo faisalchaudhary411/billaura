@@ -183,6 +183,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       ${g.out ? `<div class="doc-card" style="margin:0 0 8px"><b style="color:#059669">Out ✓</b> ${h(fmtDate(g.out))} ${h(fmtTime(g.out))}${g.outBy ? ' · ' + h(g.outBy) : ''} <a data-action="gp-unout" data-id="${g.id}" style="float:right;font-size:12px">Undo</a></div>` : `<button class="btn btn-primary btn-block" style="margin-bottom:8px" data-action="gp-out" data-id="${g.id}">Mark goods OUT (gate)</button>`}
       ${g.invoiceNo ? `<div class="doc-card" style="margin:0 0 8px">Invoice <b>${h(g.invoiceNo)}</b> <a data-action="gp-view-inv" data-id="${g.id}" style="float:right;font-size:12px">Open</a></div>` : `<button class="btn btn-secondary btn-block" style="margin-bottom:8px" data-action="gp-invoice" data-id="${g.id}">Make invoice from this gate pass</button>`}
       ${E.paperChips()}
+      <button class="btn btn-secondary btn-block" style="margin-bottom:8px" data-action="gp-preview" data-id="${g.id}">Preview</button>
       <div class="form-row"><button class="btn btn-outline" data-action="gp-print" data-id="${g.id}">Print</button><button class="btn btn-outline" data-action="gp-pdf" data-id="${g.id}">PDF</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-outline" data-action="gp-img" data-id="${g.id}">Image</button><button class="btn btn-outline" data-action="gp-wa" data-id="${g.id}">WhatsApp</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-secondary" data-action="gp-edit-go" data-id="${g.id}">Edit</button><button class="btn btn-secondary" data-action="gp-del" data-id="${g.id}"><span style="color:#EF1A3C">Delete</span></button></div></div>`);
@@ -206,6 +207,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (from.challanId && E.onChallanInvoiced) E.onChallanInvoiced(from.challanId, inv);
     if (from.gatepassId) { const g = find(from.gatepassId); if (g) { g.invoiceNo = inv.number; C().persist(); } }
   };
+  A['gp-preview'] = t => { const g = find(t.dataset.id); if (!g || !need() || !E.previewDoc) return; E.previewDoc({ title: 'Gate Pass ' + g.number, build: () => slipHTML(g), print: () => A['gp-print']({ dataset: { id: g.id } }), share: () => A['gp-pdf']({ dataset: { id: g.id } }) }); };
   A['gp-print'] = t => { const g = find(t.dataset.id); if (g && need()) T().printHTML(slipHTML(g).html).catch(() => toast('Print failed')); };
   A['gp-pdf'] = async t => {
     const g = find(t.dataset.id); if (!g || !need()) return; toast('Making PDF…');

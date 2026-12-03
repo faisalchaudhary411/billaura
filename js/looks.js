@@ -8,7 +8,7 @@
       mini: { h: 'background:#fff;color:#3B3F58;box-shadow:0 1px 4px rgba(0,0,0,.12)', bg: '#E3F2FD', card: 'border-radius:6px', btn: 'background:#EF1A3C;border-radius:99px' } },
     trending: { name: 'Trending', desc: 'Hamburger menu with a side drawer, Parties / Transactions / Items tabs, a grouped + sheet and a full Party Details page.', bar: '#FFFFFF',
       mini: { h: 'background:#fff;color:#1F2433;border-bottom:1px solid #E5E7EB', bg: '#FFFFFF', card: 'border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.18)', btn: 'background:#E0153A;border-radius:99px' } },
-    modern: { name: 'Modern', desc: 'Quiet and flat: white header, thin outlines, teal accents and dark buttons.', bar: '#FFFFFF',
+    modern: { name: 'Modern', desc: 'Same side drawer, tabs, + sheet, full-screen forms and document pages as Trending, in a quiet flat teal and dark palette.', bar: '#FFFFFF',
       mini: { h: 'background:#fff;color:#111827;border-bottom:1px solid #E5E7EB', bg: '#F5F6F8', card: 'border-radius:10px;border:1px solid #E5E7EB', btn: 'background:#111827;border-radius:8px' } }
   };
   const KEY = 'billaura_look';

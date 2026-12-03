@@ -128,4 +128,61 @@
     C().persist(); C().toast('Deleted'); const k = TV.kind; TV = null; C().setView(k === 'pur' ? 'purchases' : 'invoices');
   };
   E.perms['tv-delete'] = null;
+
+  // ---- generic in-app preview for other documents (delivery challan, gate pass, ...) ----
+  let PV = null;
+  E.previewDoc = function (cfg) { PV = cfg; C().closeModal(); C().setView('doc-preview'); };
+  E.views['doc-preview'] = { title: 'Preview', perm: null, html() {
+    if (!PV) return '<div class="art-empty" style="padding:30px">Nothing to preview.</div>';
+    return `<div class="fade-in tv-wrap"><div class="tv-pv" id="pvBox"></div><div class="tv-hint">Paper size &amp; printer: Settings &rarr; Print</div>
+      <div class="save-bar tr-savebar tv-bar"><div></div>${PV.print ? '<button class="btn vs-savenew" style="display:flex" data-action="pv-print">Print</button>' : ''}<button class="btn btn-primary" data-action="pv-share">Share</button></div></div>`;
+  } };
+  const pvPaint = () => {
+    const box = document.getElementById('pvBox'); if (!box || !PV) return;
+    try {
+      const r = PV.build(), w = box.clientWidth - 24 || 330, k = Math.min(1, w / r.W);
+      box.innerHTML = `<div class="tv-paper" style="width:${r.W * k}px;height:${r.H * k}px"><iframe sandbox="allow-same-origin" style="width:${r.W}px;height:${r.H}px;transform:scale(${k});transform-origin:0 0;border:0;background:#fff" srcdoc="${r.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe></div>`;
+    } catch (e) { box.innerHTML = '<div class="art-empty">Could not build the preview.</div>'; console.error(e); }
+  };
+  const prevPV = E.afterRender;
+  E.afterRender = function (view, el) {
+    if (prevPV) { try { prevPV(view, el); } catch (e) { console.error(e); } }
+    if (view !== 'doc-preview') return;
+    if (el.title && PV) el.title.textContent = PV.title || 'Preview';
+    if (el.right) el.right.innerHTML = '';
+    setTimeout(pvPaint, 30);
+  };
+  A['pv-print'] = () => { if (PV && PV.print) PV.print(); };
+  A['pv-share'] = () => { if (PV && PV.share) PV.share(); };
+  E.perms['pv-print'] = null; E.perms['pv-share'] = null;
+
+  // ---- Payment-In / Payment-Out receipt page (read-only; payments are recorded on their invoice) ----
+  let PR = null;
+  const prDoc = () => PR && (PR.pur ? C().purchases : C().invoices).find(x => x.id === PR.doc);
+  A['pay-view'] = t => { PR = { doc: t.dataset.doc, pur: t.dataset.pur === '1', amt: Number(t.dataset.amt) || 0, date: t.dataset.date, mode: t.dataset.mode, dir: t.dataset.dir }; C().setView('pay-receipt'); };
+  E.perms['pay-view'] = null;
+  const prBuild = () => {
+    const d = prDoc(), s = C().settings, c = cur(), party = d ? (PR.pur ? d.supplierName : d.customerName) : '';
+    const row = (l, v) => `<tr><td style="color:#6B7287;padding:6px 0">${l}</td><td style="text-align:right;font-weight:600;padding:6px 0">${v}</td></tr>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;width:420px;padding:26px;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#1F2433;background:#fff}h1{font-size:20px;margin:0}h2{font-size:15px;letter-spacing:.08em;margin:18px 0 8px;color:#0A6FE0}table{width:100%;border-collapse:collapse}.big{font-size:26px;font-weight:800;margin:14px 0}</style></head><body>
+      <h1>${C().escapeHtml(s.businessName || 'My Business')}</h1><div style="font-size:12px;color:#6B7287">${C().escapeHtml([s.address, s.phone].filter(Boolean).join(' · '))}</div>
+      <h2>${PR.dir === 'in' ? 'PAYMENT RECEIPT' : 'PAYMENT VOUCHER'}</h2><div class="big">${c} ${m(PR.amt)}</div>
+      <table>${row(PR.dir === 'in' ? 'Received from' : 'Paid to', C().escapeHtml(party || '—'))}${row('Date', C().formatDate(PR.date))}${row('Payment type', C().escapeHtml(PR.mode))}${d ? row(PR.pur ? 'Against bill' : 'Against invoice', C().escapeHtml(d.number)) + row('Document total', c + ' ' + m(d.total || 0)) + row('Balance on document', c + ' ' + m(Math.max(0, (d.total || 0) - (d.paidAmount || 0)))) : ''}</table>
+      <div style="margin-top:40px;font-size:11px;color:#8A94A6;text-align:center">Generated with Billaura</div></body></html>`;
+    return { html, W: 420, H: 420 };
+  };
+  E.views['pay-receipt'] = { title: 'Payment', perm: null, html() {
+    if (!PR) return '<div class="art-empty" style="padding:30px">Nothing to show.</div>';
+    const d = prDoc(), c = cur(), party = d ? (PR.pur ? d.supplierName : d.customerName) : '';
+    const bal = d ? Math.max(0, (d.total || 0) - (d.paidAmount || 0)) : 0;
+    const r = (l, v) => `<div class="tv-r"><span>${l}</span><b>${v}</b></div>`;
+    return `<div class="fade-in tv-wrap"><div class="tv-card">${r(PR.dir === 'in' ? 'Payment-In' : 'Payment-Out', h(C().formatDate(PR.date)))}
+      <div class="tv-field" style="margin-top:14px"><label>${PR.dir === 'in' ? 'Received from' : 'Paid to'}</label><div>${h(party || '—')}</div></div></div>
+      <div class="tv-tot">${r('Amount', c + ' ' + m(PR.amt))}${r('Payment Type', h(PR.mode))}${d ? r((PR.pur ? 'Bill ' : 'Invoice ') + h(d.number) + ' total', c + ' ' + m(d.total || 0)) + r('Balance on it', c + ' ' + m(bal)) : ''}${ZZ}</div>
+      <div class="tv-card">${d ? `<button class="btn btn-outline btn-block" data-action="pr-open">Open ${PR.pur ? 'bill' : 'invoice'} ${h(d.number)}</button>` : ''}
+      <button class="btn btn-secondary btn-block mt-8" data-action="pr-preview">Preview receipt</button><div class="tv-note">To change an amount, edit it on the ${PR.pur ? 'bill' : 'invoice'}.</div></div></div>`;
+  } };
+  A['pr-open'] = () => { const d = prDoc(); if (!d) return; PR.pur ? C().openPurchaseDetail(d) : C().openInvoiceDetail(d); };
+  A['pr-preview'] = () => { if (E.previewDoc && PR) E.previewDoc({ title: 'Receipt', build: prBuild, share: () => { const d = prDoc(); E.helpers.shareAny(`${C().settings.businessName || ''}\n${PR.dir === 'in' ? 'Payment received' : 'Payment paid'}: ${cur()} ${m(PR.amt)}\n${PR.dir === 'in' ? 'From' : 'To'}: ${d ? (PR.pur ? d.supplierName : d.customerName) : ''}\nDate: ${C().formatDate(PR.date)}\nMode: ${PR.mode}`); } }); };
+  E.perms['pr-open'] = null; E.perms['pr-preview'] = null;
 })();

@@ -1,11 +1,11 @@
 /* Billaura "Trending" look: hamburger + side drawer, Parties/Transactions/Items tabs, grouped "+" sheet and a full Party Details page.
-   Active only while <html data-look="trending"> (Settings -> General -> Change Billaura Theme) and not in the simple/easy mode. */
+   Active only while <html data-look="trending" or "modern"> (Settings -> General -> Change Billaura Theme) and not in the simple/easy mode. */
 (function () {
   'use strict';
   const E = window.BillauraExt; if (!E) return;
   const C = () => window.BillauraCore, A = E.actions;
   const h = s => C().escapeHtml(s), m = n => C().money(n), cur = () => C().settings.currency || 'Rs';
-  const on = () => document.documentElement.dataset.look === 'trending' && !(E.simple && E.simple());
+  const on = () => ['trending', 'modern'].includes(document.documentElement.dataset.look) && !(E.simple && E.simple());
   const ico = n => C().ico(n) || '';
   const can = p => !p || C().can(p);
   const sync = () => document.documentElement.classList.toggle('tr-on', on());
@@ -124,7 +124,7 @@
     closeDrawer();
     const s = C().settings; let email = ''; try { const ss = window.HisablyCloud && HisablyCloud.getSession && HisablyCloud.getSession(); email = (ss && ss.user && ss.user.email) || ''; } catch (e) {}
     const d = document.createElement('div'); d.id = 'trDrawer'; d.className = 'tr-drawer';
-    d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head" ${C().isStaff() ? '' : 'data-action="open-account"'}><div class="tr-dr-logo">${ico('store')}</div><b>${h(s.businessName || 'My Business')}</b><span>${h(C().isStaff() ? (C().staffName() || email) : email)}</span></div>
+    d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head"><div class="tr-dr-top"><div class="tr-dr-logo" ${C().isStaff() ? '' : 'data-view="business-profile" title="Business details"'}>${s.logo ? `<img src="${h(s.logo)}" alt="">` : ico('store')}${C().isStaff() ? '' : '<i class="tr-dr-ed">&#9998;</i>'}</div>${C().isStaff() ? '' : '<button type="button" class="tr-dr-co" data-view="companies">My Companies</button>'}</div><b ${C().isStaff() ? '' : 'data-view="business-profile"'}>${h(s.businessName || 'My Business')}</b><span ${C().isStaff() ? '' : 'data-action="open-account"'}>${h(C().isStaff() ? (C().staffName() || email) : email)}</span></div>
       <div class="tr-dr-list">${drawerRows()}</div></div>`;
     d.addEventListener('click', e => { const t = e.target.closest('[data-view],[data-action]'); if (t && t.dataset.action !== 'tr-grp' && t.dataset.action !== 'tr-close') setTimeout(closeDrawer, 0); });
     document.getElementById('app').appendChild(d); requestAnimationFrame(() => d.classList.add('open'));
@@ -269,13 +269,27 @@
         bx.innerHTML = `<div class="tr-pills"><button class="on" data-action="tr-nt" data-v="app">App Notifications</button><button data-action="tr-nt" data-v="txn">All Transactions</button></div><div id="trNt">${inner}</div><div id="trNt2" hidden><div class="art-empty"><div>Transactions with your supplier who is also a Billaura user will appear here</div></div></div>`;
       }
     }
-    if (view === 'create-invoice') { const sb = document.getElementById('saveBar'); if (sb) sb.classList.add('tr-savebar'); }
+    if (view === 'create-invoice') { const sb = document.getElementById('saveBar'); if (sb) sb.classList.add('tr-savebar'); if (el.right) el.right.innerHTML = `<button class="icon-btn" data-action="tr-sfmenu" aria-label="More">${ST.dots}</button>`; }
     if (view === 'item-detail' && IT) {
       el.right.innerHTML = C().can('items_edit') ? `<button class="icon-btn" data-action="edit-product" data-id="${h(IT)}" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="#0A6FE0" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : '';
     }
     if (view === 'party-detail' && PD) {
-      el.right.innerHTML = `<button class="icon-btn" data-action="edit-customer" data-id="${h(PD)}" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>`;
+      el.right.innerHTML = `<button class="icon-btn" data-action="edit-customer" data-id="${h(PD)}" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><button class="icon-btn" data-action="tr-pmenu" aria-label="More">${ST.dots}</button>`;
     }
   };
+  A['tr-pmenu'] = () => {
+    const cu = C().customers.find(x => x.id === PD); if (!cu) return;
+    const b = (a, l, extra) => `<button class="tv-mi" data-action="${a}" data-id="${h(cu.id)}" ${extra || ''}>${l}</button>`;
+    document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-header"><h3 class="modal-title">${h(cu.name)}</h3><button class="modal-close" data-action="close-modal">&times;</button></div>
+      ${b('edit-customer', 'Edit party')}${b('open-statement', 'Party statement')}${cu.phone ? b('remind-customer', 'Send payment reminder') : ''}${can('receive_payment') ? `<button class="tv-mi" data-action="pay-in">Receive payment</button>` : ''}${can('sales') ? `<button class="tv-mi" data-view="create-invoice">New sale</button>` : ''}</div></div>`;
+  };
+  E.perms['tr-pmenu'] = null;
+  A['tr-sfmenu'] = () => {
+    const b = (a, l, x) => `<button class="tv-mi" data-action="${a}" ${x || ''}>${l}</button>`, v = (view, l) => `<button class="tv-mi" data-view="${view}">${l}</button>`;
+    document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-header"><h3 class="modal-title">Options</h3><button class="modal-close" data-action="close-modal">&times;</button></div>
+      ${b('tr-sf-clear', 'Clear all items')}${can('settings') ? v('txn-settings', 'Transaction settings') + v('print-settings', 'Print settings') + b('open-theme', 'Invoice theme &amp; colours') : ''}</div></div>`;
+  };
+  A['tr-sf-clear'] = () => { const L = window._docLines; if (L && L.length) { L.length = 0; if (window._docRender) window._docRender(); } C().closeModal(); C().toast('Items cleared'); };
+  E.perms['tr-sfmenu'] = null; E.perms['tr-sf-clear'] = null;
   sync();
 })();

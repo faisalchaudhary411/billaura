@@ -124,6 +124,7 @@
       enableInvoiceNumber: true,
       enableCashSaleDefault: false,
       enableInclusiveTax: true,
+      taxInclDefault: false,
       enableDisplayPurchasePrice: true,
       enableTxnTax: true,
       enableTxnDiscount: true,
@@ -1521,8 +1522,8 @@
     const split = (doc, label, dir, party) => {
       const pays = (doc.meta && doc.meta.payments) || [];
       const first = round2((doc.paidAmount || 0) - pays.reduce((s, p) => s + p.amount, 0));
-      if (first > 0.001) out.push({ date: doc.date, mode: (doc.meta && doc.meta.paymentMode) || 'Cash', dir, amount: first, text: `${label} ${doc.number}`, party, br: (doc.meta && doc.meta.branchId) || 'main' });
-      pays.forEach(p => out.push({ date: p.date, mode: p.mode || 'Cash', dir, amount: p.amount, text: `${label} ${doc.number}${p.note ? ' · ' + p.note : ''}`, party, br: (doc.meta && doc.meta.branchId) || 'main' }));
+      if (first > 0.001) out.push({ date: doc.date, mode: (doc.meta && doc.meta.paymentMode) || 'Cash', dir, amount: first, text: `${label} ${doc.number}`, docId: doc.id, docNo: doc.number, isPur: label === 'Paid for', party, br: (doc.meta && doc.meta.branchId) || 'main' });
+      pays.forEach(p => out.push({ date: p.date, mode: p.mode || 'Cash', dir, amount: p.amount, text: `${label} ${doc.number}${p.note ? ' · ' + p.note : ''}`, docId: doc.id, docNo: doc.number, isPur: label === 'Paid for', party, br: (doc.meta && doc.meta.branchId) || 'main' }));
     };
     invoices.forEach(inv => {
       const g = docSign(inv); if (!g) return;
@@ -1789,7 +1790,7 @@
     discount = round2(Math.min(Math.max(discount, 0), sub));
     const taxable = round2(sub - discount);
     const taxRate = Math.max(0, Number(o.taxRate) || 0);
-    const inc = !!settings.enableInclusiveTax;
+    const inc = !!o.inclTax;
     const flat = o.taxType === 'amt';
     const tax = flat ? round2(Math.min(taxRate, inc ? taxable : 1e12)) : inc ? round2(taxable - taxable / (1 + taxRate / 100)) : round2(taxable * taxRate / 100);
     const charges = round2(Math.max(0, Number(o.charges) || 0));
@@ -1874,9 +1875,11 @@
             </span>
           </div>
           <div class="tot-row tot-input"${settings.enableTxnTax === false ? ' style="display:none"' : ''}>
-            <span>${settings.enableInclusiveTax ? 'Tax (included)' : 'Tax'}</span>
+            <span>Tax</span>
             <span class="tot-ctl"><span class="seg" id="taxSeg"><button type="button" data-tt="amt">${escapeHtml(cur)}</button><button type="button" data-tt="pct" class="on">%</button></span><input type="number" inputmode="decimal" min="0" step="any" id="taxIn" placeholder="0" value="${(isRet && ref && ref.meta && ref.meta.taxRate) ? ref.meta.taxRate : (from && from.meta && from.meta.taxRate != null ? (from.meta.taxRate || '') : (settings.taxRate ? settings.taxRate : ''))}" /></span>
           </div>
+          <div class="tot-row tot-input" id="taxModeRow"${settings.enableInclusiveTax === false || settings.enableTxnTax === false ? ' style="display:none"' : ''}><span>Tax is</span><span class="tot-ctl"><span class="seg" id="taxInc"><button type="button" data-ti="0"${settings.taxInclDefault ? '' : ' class="on"'}>Added</button><button type="button" data-ti="1"${settings.taxInclDefault ? ' class="on"' : ''}>Included</button></span></span></div>
+          <div class="tot-row" id="taxAmtRow" hidden><span id="taxAmtLbl">Tax amount</span><b id="tTax"></b></div>
           <div class="tot-row tot-input">
             <span><input type="text" id="chLabel" class="tot-label-in" placeholder="Additional charges" maxlength="30" /></span>
             <span class="tot-ctl"><input type="number" inputmode="decimal" min="0" step="any" id="chIn" placeholder="0" /></span>
@@ -1928,7 +1931,7 @@
     const estK = estOf(docCtx);
     docCtx = {};                              // consumed: next visit starts a normal invoice
     const lines = [];                         // { productId, name, price, cost, qty }
-    const st = { discType: 'amt', taxType: 'pct', mode: 'Cash' };
+    const st = { discType: 'amt', taxType: 'pct', mode: 'Cash', incl: !!settings.taxInclDefault };
     // most units of a product this document may contain
     const refQty = {};
     if (isRet && ref) {
@@ -1940,12 +1943,14 @@
     window._docIsReturn = isRet;
     window._docLines = lines;
     window._docSaved = false;
+    { const src = (isRet && ref) ? ref : from; if (src && src.meta && src.meta.inclTax != null) st.incl = !!src.meta.inclTax;
+      document.querySelectorAll('#taxInc button').forEach(x => x.classList.toggle('on', (x.dataset.ti === '1') === st.incl)); }
     if (settings.enableRoundOff) { const _r = document.getElementById('roundIn'); if (_r) _r.checked = true; }
 
     const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
     function opts() {
       return { discType: st.discType, discValue: val('discIn'), taxRate: val('taxIn'), taxType: st.taxType,
-               charges: val('chIn'), roundOff: !!document.getElementById('roundIn')?.checked };
+               charges: val('chIn'), roundOff: !!document.getElementById('roundIn')?.checked, inclTax: st.incl };
     }
     function recalc(fromPaid) {
       const c = calcDoc(lines, opts());
@@ -1955,6 +1960,7 @@
       if (q('docPay')) q('docPay').style.display = (has && !isEst) ? '' : 'none';
       if (q('tSub')) q('tSub').textContent = `${cur} ${money(c.sub)}`;
       if (q('tTotal')) q('tTotal').textContent = `${cur} ${money(c.total)}`;
+      if (q('taxAmtRow')) { q('taxAmtRow').hidden = !(c.tax > 0); if (q('tTax')) q('tTax').textContent = `${st.incl ? '' : '+ '}${cur} ${money(c.tax)}`; if (q('taxAmtLbl')) q('taxAmtLbl').textContent = st.incl ? 'Tax amount (already in prices)' : 'Tax amount (added)'; }
       if (q('saveTotal')) q('saveTotal').textContent = `${cur} ${money(c.total)}`;
       if (q('createInvoiceBtn')) q('createInvoiceBtn').disabled = !has;
       if (q('shareSaveBtn')) q('shareSaveBtn').disabled = !has;
@@ -1981,7 +1987,7 @@
       if (!lines.length) {
         box.innerHTML = `<div class="doc-empty">No items yet. Tap <b>+ Add Items</b> to pick products.</div>`;
       } else {
-        box.innerHTML = lines.map((l, i) => {
+        box.innerHTML = `<div class="sf-bi"><b>Billed Items</b><span>${lines.length} item${lines.length > 1 ? 's' : ''} · Qty ${round2(lines.reduce((s, l) => s + (Number(l.qty) || 0), 0))}</span></div>` + lines.map((l, i) => {
           const p = products.find(x => x.id === l.productId);
           const over = !isRet && !isEst && !isPur && p && l.qty > (p.stock || 0);
           const oos = !isRet && !isEst && !isPur && p && (p.stock || 0) <= 0;
@@ -2092,6 +2098,11 @@
     document.querySelectorAll('#discSeg button').forEach(b => b.addEventListener('click', () => {
       st.discType = b.dataset.dt;
       document.querySelectorAll('#discSeg button').forEach(x => x.classList.toggle('on', x === b));
+      recalc();
+    }));
+    document.querySelectorAll('#taxInc button').forEach(b => b.addEventListener('click', () => {
+      st.incl = b.dataset.ti === '1';
+      document.querySelectorAll('#taxInc button').forEach(x => x.classList.toggle('on', x === b));
       recalc();
     }));
     document.querySelectorAll('#taxSeg button').forEach(b => b.addEventListener('click', () => {
@@ -2205,7 +2216,7 @@
           stockMovements.unshift({ id: uid(), productId: it.productId, productName: it.name, type: 'in', qty: it.qty, date: nowP, note: `Purchase ${pnum}` });
         });
         const pmeta = { subtotal: c.sub, discount: c.discount, discType: o.discType, discValue: Number(o.discValue) || 0,
-          taxName: 'Tax', taxRate: c.taxRate, taxType: c.taxType, tax: c.tax, chargeLabel: (document.getElementById('chLabel')?.value || '').trim(), charges: c.charges,
+          taxName: 'Tax', taxRate: c.taxRate, taxType: c.taxType, tax: c.tax, inclTax: !!st.incl, chargeLabel: (document.getElementById('chLabel')?.value || '').trim(), charges: c.charges,
           roundOff: c.roundOff, paymentMode: paidAmount > 0 ? st.mode : '' };
         const bn = (fd.get('billNo') || '').trim(); if (bn) pmeta.billNo = bn;
         const dd = fd.get('dueDate'); if (dd && paymentStatus !== 'paid') pmeta.dueDate = dd;
@@ -2250,7 +2261,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
       const meta = {
         subtotal: c.sub, discount: c.discount, discType: o.discType, discValue: Number(o.discValue) || 0,
-        taxName: 'Tax', taxRate: c.taxRate, taxType: c.taxType, tax: c.tax, inclTax: !!settings.enableInclusiveTax,
+        taxName: 'Tax', taxRate: c.taxRate, taxType: c.taxType, tax: c.tax, inclTax: !!st.incl,
         chargeLabel: (document.getElementById('chLabel')?.value || '').trim(), charges: c.charges,
         roundOff: c.roundOff, paymentMode: paidAmount > 0 ? st.mode : ''
       };
@@ -3110,9 +3121,10 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const brand = (title, id, key, prev, up, empty) => `<div class="brand-card"><h4>${title}</h4><div class="brand-row"><div class="brand-preview" id="${prev}">${settings[key] ? `<img src="${settings[key]}" alt="">` : empty}</div>
       <div class="brand-actions"><input type="file" id="${id}" accept="image/*" hidden /><button type="button" class="btn btn-outline btn-sm" data-action="${up}">${settings[key] ? 'Change' : 'Upload'}</button>${settings[key] ? `<button type="button" class="btn btn-ghost btn-sm" data-action="remove-${key === 'paymentQr' ? 'qr' : key}">Remove</button>` : ''}</div></div></div>`;
     const cur = settings.businessCardTpl || 'classic';
-    const cards = T ? `<div class="bc-strip">${T.CARD_TEMPLATES.map(c => `<div class="bc-item ${cur === c.id ? 'active' : ''}" data-action="set-card-tpl" data-value="${c.id}"><div class="bc-scale">${T.cardHTML(settings, c.id)}</div></div>`).join('')}</div>` : '';
+    const cards = T ? `<div class="bc-strip">${(settings.customCard ? [{ id: 'custom' }] : []).concat(T.CARD_TEMPLATES).map(c => `<div class="bc-item ${cur === c.id ? 'active' : ''}" data-action="set-card-tpl" data-value="${c.id}"><div class="bc-scale">${T.cardHTML(settings, c.id)}</div></div>`).join('')}</div>` : '';
     return `<div class="fade-in bp-page">
       <div class="bp-hero">${cards}
+        <div class="bp-cardup"><input type="file" id="cardFile" accept="image/*" hidden><button type="button" class="pill-btn" data-action="pick-card">${settings.customCard ? 'Change custom card' : 'Upload custom business card'}</button>${settings.customCard ? '<button type="button" class="pill-btn" data-action="remove-card">Remove</button>' : ''}</div>
         <button class="bp-share" data-action="share-business-card"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg> Share Card</button>
         <div class="bp-tip">💡 67% businessmen saw their business increase after sharing their visiting card</div></div>
       <div class="bp-body">
@@ -3233,7 +3245,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       </div>
       <div class="section-title">Items Table</div>
       <div class="list-group">
-        ${toggleRow('Allow Inclusive/Exclusive tax on Rate', 'enableInclusiveTax', { info: true })}
+        ${toggleRow('Show Included/Added tax switch on bills', 'enableInclusiveTax', { info: true })}
+        ${toggleRow('Tax is included in prices by default', 'taxInclDefault')}
         ${toggleRow('Display Purchase Price', 'enableDisplayPurchasePrice', { info: true })}
         ${toggleRow('Show Last 5 Sale Price of Items', 'enableLastSalePrice', { info: true })}
         ${toggleRow('Barcode scanning for items', 'enableBarcode', { info: true })}
@@ -5363,7 +5376,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   // ---------- Barcode Scanner ----------
 
-  function resizeImageFile(file, max, cb) {
+  function resizeImageFile(file, max, cb, jpeg) {
     const reader = new FileReader();
     reader.onload = async () => {
       const img = new Image();
@@ -5375,8 +5388,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         }
         const canvas = document.createElement('canvas');
         canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        cb(canvas.toDataURL('image/png'));
+        const g2 = canvas.getContext('2d'); if (jpeg) { g2.fillStyle = '#fff'; g2.fillRect(0, 0, w, h); } g2.drawImage(img, 0, 0, w, h);
+        cb(jpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png'));
       };
       img.src = reader.result;
     };
@@ -5389,15 +5402,15 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     fileInput.onchange = () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      resizeImageFile(file, key === 'signature' ? 400 : 512, (dataUrl) => {
-        settings[key] = dataUrl;
+      resizeImageFile(file, key === 'signature' ? 400 : key === 'customCard' ? 1100 : 512, (dataUrl) => {
+        settings[key] = dataUrl; if (key === 'customCard') settings.businessCardTpl = 'custom';
         const prev = document.getElementById(previewId);
         if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="${label}" />`;
         persist();
         toast(label + ' uploaded');
         // refresh profile view previews without full navigation loss
         if (currentView === 'business-profile') render();
-      });
+      }, key === 'customCard');
     };
     fileInput.click();
   }
@@ -5617,16 +5630,14 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     editingId = c ? c.id : null;
     $('#modalRoot').innerHTML = modalShell(c ? 'Edit Party' : 'Add Party', `
       <form id="customerForm" autocomplete="off">
+        <div class="pf-tabs"><button type="button" class="pf-tab on" data-action="pf-tab" data-tab="gen">General Details</button><button type="button" class="pf-tab" data-action="pf-tab" data-tab="addr">Address</button></div>
+        <div class="pf-pane" data-pane="gen">
         <div class="form-group"><label class="form-label">Party name *</label>
           <input class="form-input" name="name" required maxlength="80" value="${escapeHtml(c ? c.name : '')}" /></div>
         ${settings.enableBillingName ? `<div class="form-group"><label class="form-label">Billing name</label>
           <input class="form-input" name="billingName" maxlength="80" value="${escapeHtml(c ? (c.billingName || '') : '')}" /></div>` : ''}
         <div class="form-group"><label class="form-label">Phone</label>
           <input class="form-input" name="phone" type="tel" inputmode="tel" maxlength="20" value="${escapeHtml(c ? (c.phone || '') : '')}" placeholder="03XX-XXXXXXX" /></div>
-        <div class="form-group"><label class="form-label">Address</label>
-          <input class="form-input" name="address" maxlength="160" value="${escapeHtml(c ? (c.address || '') : '')}" /></div>
-        ${settings.enablePartyShipping ? `<div class="form-group"><label class="form-label">Shipping address</label>
-          <input class="form-input" name="shipping" maxlength="160" value="${escapeHtml(c ? (c.shipping || '') : '')}" /></div>` : ''}
         ${settings.enablePartyTIN ? `<div class="form-group"><label class="form-label">TIN / NTN</label>
           <input class="form-input" name="tin" maxlength="30" value="${escapeHtml(c ? (c.tin || '') : '')}" /></div>` : ''}
         ${settings.enablePartyGrouping ? `<div class="form-group"><label class="form-label">Party group</label>
@@ -5636,6 +5647,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${extraFieldsHTML('partyFields', c && c.extra)}
         <div class="form-group"><label class="form-label">Notes</label>
           <input class="form-input" name="notes" maxlength="160" value="${escapeHtml(c ? (c.notes || '') : '')}" /></div>
+        </div>
+        <div class="pf-pane" data-pane="addr" hidden>
+          <div class="form-group"><label class="form-label">Billing address</label>
+            <textarea class="form-input" name="address" rows="3" maxlength="200">${escapeHtml(c ? (c.address || '') : '')}</textarea></div>
+          <div class="form-group"><label class="form-label">Shipping address</label>
+            <textarea class="form-input" name="shipping" rows="3" maxlength="200" placeholder="Leave blank if same as billing">${escapeHtml(c ? (c.shipping || '') : '')}</textarea></div>
+        </div>
         <button type="submit" class="btn btn-primary btn-block">${c ? 'Save changes' : 'Save party'}</button>
       </form>
       ${c ? `<button type="button" class="btn btn-ghost btn-block mt-12" style="color:var(--danger)" data-action="delete-customer">Delete party</button>` : ''}`);
@@ -6072,7 +6090,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function paymentList(dir) {
     const rows = cashEntries().filter(r => r.dir === dir && !/^Expense/.test(r.text) && (dir === 'in' ? /^Payment in/.test(r.text) : true));
     return `<div class="u-page fade-in"><div class="u-total">Total: <b>${fmtAmt(rows.reduce((s, r) => s + r.amount, 0))}</b></div>
-      ${rows.length ? rows.map(r => `<div class="td-row"><div><div class="n">${escapeHtml(r.party || '—')}</div><div class="d">${formatDate(r.date)} · ${escapeHtml(r.mode || 'Cash')}</div></div><div class="a ${dir}">${fmtAmt(r.amount)}</div></div>`).join('') : `<div class="art-empty">No payments ${dir === 'in' ? 'received' : 'made'} yet</div>`}</div>
+      ${rows.length ? rows.map(r => `<div class="td-row" ${r.docId ? `data-action="pay-view" data-doc="${escapeHtml(r.docId)}" data-pur="${r.isPur ? 1 : 0}" data-amt="${r.amount}" data-date="${escapeHtml(String(r.date))}" data-mode="${escapeHtml(r.mode || 'Cash')}" data-dir="${dir}"` : ''}><div><div class="n">${escapeHtml(r.party || '—')}</div><div class="d">${formatDate(r.date)} · ${escapeHtml(r.mode || 'Cash')}${r.docNo ? ' · ' + escapeHtml(r.docNo) : ''}</div></div><div class="a ${dir}">${fmtAmt(r.amount)}</div></div>`).join('') : `<div class="art-empty">No payments ${dir === 'in' ? 'received' : 'made'} yet</div>`}</div>
       <button class="fab-pill" data-action="${dir === 'in' ? 'pay-in' : 'pay-out'}">${ico('plus')} ${dir === 'in' ? 'Add Payment-In' : 'Add Payment-Out'}</button>`;
   }
   function viewCheques() {
@@ -6322,6 +6340,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'pm-assign-code': { const b = $('#pmBarcode'); if (b) b.value = genItemCode(); break; }
       case 'pm-tab': { document.querySelectorAll('.pm-tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t.dataset.tab)); const a1 = $('#pmPrice'), b1 = $('#pmStock'); if (a1) a1.hidden = t.dataset.tab !== 'price'; if (b1) b1.hidden = t.dataset.tab !== 'stock'; break; }
       case 'pm-wholesale': settings.enableWholesale = true; persist(); { const d = pmCollect(); d._form = d; openProductModal(_pmItem, Object.assign({}, d, { unit: _pmDraft.unit, unit2: _pmDraft.unit2, unitRate: _pmDraft.unitRate })); } break;
+      case 'pf-tab': { const f = t.closest('form'); if (!f) break; f.querySelectorAll('.pf-tab').forEach(x => x.classList.toggle('on', x === t)); f.querySelectorAll('.pf-pane').forEach(x => { x.hidden = x.dataset.pane !== t.dataset.tab; }); break; }
       case 'bp-tab': { settings._bpTab = t.dataset.tab; document.querySelectorAll('.bp-tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t.dataset.tab)); const a1 = $('#bpBasic'), b1 = $('#bpBiz'); if (a1) a1.hidden = t.dataset.tab !== 'basic'; if (b1) b1.hidden = t.dataset.tab !== 'biz'; break; }
       case 'set-card-tpl': {
         settings.businessCardTpl = t.dataset.value; persist();
@@ -7099,6 +7118,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           setView('expenses');
         }
         break;
+      case 'pick-card': bindBrandFile('cardFile', 'customCard', 'cardPrev', 'Custom card'); break;
+      case 'remove-card': delete settings.customCard; if (settings.businessCardTpl === 'custom') settings.businessCardTpl = 'classic'; persist(); toast('Custom card removed'); render(); break;
       case 'pick-logo': bindBrandFile('logoFile', 'logo', 'logoPreview', 'Logo'); break;
       case 'pick-logo-legacy': {
         const fileInput = $('#logoFile');

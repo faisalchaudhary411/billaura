@@ -123,10 +123,12 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
       <div class="doc-card" style="margin:10px 0">${d.lines.map(l => `<div class="tot-row"><span>${h(l.name)} × ${h(qt(l.qty))}</span>${d.showPrices ? `<b>${h(m((Number(l.qty) || 0) * (Number(l.price) || 0)))}</b>` : ''}</div>`).join('')}${d.showPrices ? `<div class="tot-row"><span><b>Total</b></span><b>${h(cur())} ${h(m(total(d)))}</b></div>` : ''}</div>
       ${open ? `<button class="btn btn-primary btn-block" style="margin-bottom:8px" data-action="dc-convert" data-id="${d.id}">Convert to Invoice</button>` : ''}
       ${E.paperChips()}
+      <button class="btn btn-secondary btn-block" style="margin-bottom:8px" data-action="dc-preview" data-id="${d.id}">Preview</button>
       <div class="form-row"><button class="btn btn-outline" data-action="dc-print" data-id="${d.id}">Print</button><button class="btn btn-outline" data-action="dc-pdf" data-id="${d.id}">PDF</button></div>
       <div class="form-row" style="margin-top:8px"><button class="btn btn-outline" data-action="dc-img" data-id="${d.id}">Image</button><button class="btn btn-outline" data-action="dc-wa" data-id="${d.id}">WhatsApp</button></div>
       <div class="form-row" style="margin-top:8px">${open ? `<button class="btn btn-secondary" data-action="dc-edit-go" data-id="${d.id}">Edit</button>` : ''}<button class="btn btn-secondary" data-action="dc-del" data-id="${d.id}"><span style="color:#EF1A3C">Delete</span></button></div></div>`);
   };
+  A['dc-preview'] = t => { const d = find(t.dataset.id); if (!d || !E.previewDoc) return; E.previewDoc({ title: 'Delivery Challan ' + d.number, build: () => slip(d), print: () => A['dc-print']({ dataset: { id: d.id } }), share: () => A['dc-pdf']({ dataset: { id: d.id } }) }); };
   A['dc-print'] = t => { const d = find(t.dataset.id); if (d) TL().print(slip(d).html).catch(() => toast('Print failed')); };
   A['dc-pdf'] = async t => { const d = find(t.dataset.id); if (!d) return; toast('Making PDF…'); try { await TL().pdf(slip(d), 'Challan-' + d.number); toast('PDF downloaded'); } catch (e) { console.error(e); toast('PDF failed – try Print'); } };
   A['dc-img'] = async t => { const d = find(t.dataset.id); if (!d) return; toast('Making image…'); try { await TL().image(slip(d), 'Challan-' + d.number); } catch (e) { console.error(e); toast('Image failed – try PDF'); } };
