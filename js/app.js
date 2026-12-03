@@ -3121,10 +3121,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const brand = (title, id, key, prev, up, empty) => `<div class="brand-card"><h4>${title}</h4><div class="brand-row"><div class="brand-preview" id="${prev}">${settings[key] ? `<img src="${settings[key]}" alt="">` : empty}</div>
       <div class="brand-actions"><input type="file" id="${id}" accept="image/*" hidden /><button type="button" class="btn btn-outline btn-sm" data-action="${up}">${settings[key] ? 'Change' : 'Upload'}</button>${settings[key] ? `<button type="button" class="btn btn-ghost btn-sm" data-action="remove-${key === 'paymentQr' ? 'qr' : key}">Remove</button>` : ''}</div></div></div>`;
     const cur = settings.businessCardTpl || 'classic';
-    const cards = T ? `<div class="bc-strip">${(settings.customCard ? [{ id: 'custom' }] : []).concat(T.CARD_TEMPLATES).map(c => `<div class="bc-item ${cur === c.id ? 'active' : ''}" data-action="set-card-tpl" data-value="${c.id}"><div class="bc-scale">${T.cardHTML(settings, c.id)}</div></div>`).join('')}</div>` : '';
+    if (settings.customCard) { settings.customCards = (settings.customCards || []).concat([{ id: 'm' + Date.now().toString(36), img: settings.customCard }]); if (settings.businessCardTpl === 'custom') settings.businessCardTpl = 'cu:' + settings.customCards[settings.customCards.length - 1].id; delete settings.customCard; persist(); }
+    const cus = (settings.customCards || []).map(c => ({ id: 'cu:' + c.id, cid: c.id }));
+    const cards = T ? `<div class="bc-strip">${cus.concat(T.CARD_TEMPLATES).map(c => `<div class="bc-item ${cur === c.id ? 'active' : ''}" data-action="set-card-tpl" data-value="${c.id}"><div class="bc-scale">${T.cardHTML(settings, c.id)}</div>${c.cid ? `<button type="button" class="bc-del" data-action="remove-card" data-id="${c.cid}" aria-label="Remove card">&times;</button>` : ''}</div>`).join('')}</div>` : '';
     return `<div class="fade-in bp-page">
       <div class="bp-hero">${cards}
-        <div class="bp-cardup"><input type="file" id="cardFile" accept="image/*" hidden><button type="button" class="pill-btn" data-action="pick-card">${settings.customCard ? 'Change custom card' : 'Upload custom business card'}</button>${settings.customCard ? '<button type="button" class="pill-btn" data-action="remove-card">Remove</button>' : ''}</div>
+        <div class="bp-cardup"><input type="file" id="cardFile" accept="image/*" hidden><button type="button" class="pill-btn" data-action="pick-card">+ Add your own card</button></div>
         <button class="bp-share" data-action="share-business-card"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg> Share Card</button>
         <div class="bp-tip">💡 67% businessmen saw their business increase after sharing their visiting card</div></div>
       <div class="bp-body">
@@ -7118,8 +7120,24 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           setView('expenses');
         }
         break;
-      case 'pick-card': bindBrandFile('cardFile', 'customCard', 'cardPrev', 'Custom card'); break;
-      case 'remove-card': delete settings.customCard; if (settings.businessCardTpl === 'custom') settings.businessCardTpl = 'classic'; persist(); toast('Custom card removed'); render(); break;
+      case 'pick-card': {
+        const fi = document.getElementById('cardFile'); if (!fi) { toast('Open Business Profile first'); break; }
+        fi.onchange = () => {
+          const file = fi.files && fi.files[0]; if (!file) return;
+          resizeImageFile(file, 1100, (dataUrl) => {
+            const id = 'm' + Date.now().toString(36);
+            settings.customCards = (settings.customCards || []).concat([{ id, img: dataUrl }]);
+            settings.businessCardTpl = 'cu:' + id; persist(); toast('Card added'); render();
+          }, true);
+          fi.value = '';
+        };
+        fi.click(); break;
+      }
+      case 'remove-card': {
+        const id = t.dataset.id; settings.customCards = (settings.customCards || []).filter(c => c.id !== id);
+        if (settings.businessCardTpl === 'cu:' + id) settings.businessCardTpl = 'classic';
+        persist(); toast('Card removed'); render(); break;
+      }
       case 'pick-logo': bindBrandFile('logoFile', 'logo', 'logoPreview', 'Logo'); break;
       case 'pick-logo-legacy': {
         const fileInput = $('#logoFile');

@@ -19,6 +19,10 @@
     { id: 'frame', name: 'Elegant Frame' },
     { id: 'french', name: 'French Elite' },
     { id: 'divine', name: 'Double Divine' },
+    { id: 'royal', name: 'Royal Crest' },
+    { id: 'regal', name: 'Regal Band' },
+    { id: 'imperial', name: 'Imperial Black & Gold' },
+    { id: 'monarch', name: 'Monarch' },
     { id: 'minimal', name: 'Minimal' },
     { id: 'theme1', name: 'Theme 1' },
     { id: 'theme2', name: 'Theme 2' },
@@ -29,7 +33,7 @@
     { id: 'landscape', name: 'Landscape Theme', landscape: true },
     { id: 'landscape2', name: 'Landscape 2', landscape: true }
   ];
-  const COLORS = ['#2A5BD7', '#EF1A3C', '#0D9488', '#111827', '#9F1239', '#B45309', '#166534', '#7C3AED', '#0891B2', '#EA580C'];
+  const COLORS = ['#2A5BD7', '#EF1A3C', '#0D9488', '#111827', '#9F1239', '#B45309', '#166534', '#7C3AED', '#0891B2', '#EA580C', '#1B2A5C', '#6B1126', '#0B3D2E', '#B8902F'];
   const PAGES = { A4: [794, 1123], A5: [559, 794], Letter: [816, 1056] };
   const TEXT = { small: 12, medium: 13.5, large: 15 };
 
@@ -225,6 +229,30 @@ th{background:${soft(accent, .1)};color:${accent};border-top:1px solid ${accent}
         tcss = `body{padding:0}.hdr{position:relative;height:128px;background:${accent};overflow:hidden}.hdr .dk{position:absolute;left:0;top:0;bottom:0;width:46%;background:#232a36;border-radius:0 0 70px 0;padding:18px 26px;color:#fff}.hdr .dk .bn{color:#fff;font-size:${fs + 5}px;margin-top:6px}.hdr .ct{position:absolute;right:28px;top:26px;color:#fff;text-align:right;font-size:${fs - 1}px;line-height:1.8}.in{padding:24px 40px}.it{font-size:${fs + 8}px;margin:0 0 10px}.two{display:flex;justify-content:space-between;margin-bottom:12px}th{background:${accent};color:#fff}td{border-bottom:1px solid #e9edf4}.sumrow td{background:${accent};color:#fff;border:0}.grand{background:${accent};color:#fff}.ft{height:12px;background:linear-gradient(90deg,${accent} 55%,#232a36 55%);position:absolute;left:0;right:0;bottom:0}`;
         head = `<div class="hdr"><div class="dk">${logo}<div class="bn">${esc(s.businessName || '')}</div></div><div class="ct">${phoneTxt}<br>${emailTxt}<br>${addrTxt}</div></div><div class="in"><div class="it">${title}</div><div class="two"><div>${billTo}</div><div style="min-width:220px">${metaBlock}</div></div>`;
         break;
+      case 'royal':
+        tcss = `body{padding:26px}.fr{border:3px solid ${accent};padding:5px}.fr2{border:1px solid #B8902F;padding:22px 26px;min-height:${H - 90}px}.hd{text-align:center}.hd .brand{justify-content:center}.bn{font-family:Georgia,'Times New Roman',serif}
+.orn{text-align:center;color:#B8902F;letter-spacing:.5em;font-size:${fs}px;margin:8px 0 2px}.ttl2{text-align:center;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:${fs + 8}px;letter-spacing:.3em;color:${accent};margin:2px 0 14px}
+.two{display:flex;justify-content:space-between;gap:20px;margin-bottom:12px}th{background:${accent};color:#F3DFA2;border-bottom:2px solid #B8902F}td{border-bottom:1px solid #e8dfc6}.grand{background:${accent};color:#F3DFA2;border-radius:4px}`;
+        head = `<div class="fr"><div class="fr2"><div class="hd">${brand}</div><div class="orn">&#10070; &#10070; &#10070;</div><div class="ttl2">${title.toUpperCase()}</div><div class="two"><div>${billTo}</div><div style="min-width:220px">${metaBlock}</div></div>`;
+        break;
+      case 'regal':
+        tcss = `body{padding:0}.bar{background:${accent};color:#fff;padding:24px 40px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:6px solid #B8902F}.bar .bn{color:#F3DFA2;font-family:Georgia,'Times New Roman',serif}.bar .sm{color:rgba(255,255,255,.86)}.bar .logo{background:#fff;padding:4px;border:2px solid #B8902F}
+.bt{font-family:Georgia,'Times New Roman',serif;font-size:${fs + 12}px;color:#F3DFA2;letter-spacing:.12em;text-align:right}.in{padding:22px 40px}.two{display:flex;justify-content:space-between;gap:20px;margin:0 0 14px}.two>div{border-left:3px solid #B8902F;padding-left:12px}
+th{background:${soft(accent, .1)};color:${accent};border-bottom:2px solid #B8902F}tbody tr:nth-child(even) td{background:#fbf8ee}td{border-bottom:1px solid #eee6cf}.grand{background:${accent};color:#F3DFA2;border-radius:0}`;
+        head = `<div class="bar">${brand}<div><div class="bt">${title.toUpperCase()}</div><div style="text-align:right;margin-top:4px">${stamp}</div></div></div><div class="in"><div class="two"><div>${billTo}</div><div style="min-width:220px">${metaBlock}</div></div>`;
+        break;
+      case 'imperial':
+        tcss = `body{padding:0}.hdr{background:#15110A;padding:26px 40px;display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:4px solid #C9A24B}.hdr .bn{color:#E6C46E;font-family:Georgia,'Times New Roman',serif}.hdr .sm{color:#d8d0b8}.hdr .logo{background:#fff;padding:4px;border-radius:50%;border:2px solid #C9A24B}
+.in{padding:18px 40px}.ttl2{display:flex;align-items:center;gap:14px;justify-content:center;margin:2px 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:.3em;color:#15110A;font-size:${fs + 6}px}.ttl2 i{flex:1;height:1px;background:linear-gradient(90deg,transparent,#C9A24B)}.ttl2 i+span+i{background:linear-gradient(270deg,transparent,#C9A24B)}
+.two{display:flex;justify-content:space-between;gap:20px;margin-bottom:14px}.two>div{border:1px solid #e6d9b0;border-radius:4px;padding:10px 14px;flex:1;background:#fdfaf0}th{background:#15110A;color:#E6C46E}td{border-bottom:1px solid #eadfbd}.grand{background:#15110A;color:#E6C46E;border-radius:3px}.gen b{color:#B8902F}`;
+        head = `<div class="hdr">${brand}<div style="text-align:right">${stamp}</div></div><div class="in"><div class="ttl2"><i></i><span>${title.toUpperCase()}</span><i></i></div><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
+        break;
+      case 'monarch':
+        tcss = `body{padding:36px 40px 36px 64px}.side{position:absolute;left:0;top:0;bottom:0;width:20px;background:${accent}}.side:after{content:'';position:absolute;right:0;top:0;bottom:0;width:4px;background:#B8902F}
+.top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}.bn{font-family:Georgia,'Times New Roman',serif}.tt{font-family:Georgia,'Times New Roman',serif;font-size:${fs + 14}px;color:${accent};text-align:right;letter-spacing:.06em}.tt:after{content:'';display:block;width:70px;height:3px;background:#B8902F;margin:6px 0 0 auto}
+.two{display:flex;justify-content:space-between;gap:20px;margin-bottom:14px}th{background:none;color:${accent};border-top:1px solid #B8902F;border-bottom:2px solid ${accent};text-transform:uppercase;letter-spacing:.08em}td{border-bottom:1px solid #eadfbd}.grand{background:${soft(accent, .1)};color:${accent};border-top:2px solid #B8902F;border-radius:0}.gen,.pg{left:44px}`;
+        head = `<div class="side"></div><div class="top">${brand}<div><div class="tt">${title.toUpperCase()}</div><div style="text-align:right;margin-top:8px">${stamp}</div></div></div><div class="two"><div>${billTo}</div><div style="min-width:220px">${metaBlock}</div></div>`;
+        break;
       case 'minimal':
         tcss = `.top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:26px}.tt{font-size:${fs + 16}px;font-weight:300;letter-spacing:.04em;color:${accent}}.two{display:flex;justify-content:space-between;margin-bottom:18px}
 th{font-size:${fs - 3}px;text-transform:uppercase;color:#8a93a6;border-bottom:1px solid #1c2233;padding-left:0}td{border-bottom:1px solid #eef1f6;padding-left:0}.grand{background:none;border-top:2px solid ${accent};border-radius:0;padding-left:0;padding-right:0}`;
@@ -278,7 +306,7 @@ body{padding-top:0}.two{display:flex;gap:14px;margin:16px 0 10px}.two>div{flex:1
 th{background:${soft(accent, .12)};color:${accent};border-radius:0}th:first-child{border-radius:8px 0 0 8px}th:last-child{border-radius:0 8px 8px 0}td{border-bottom:1px solid #edf0f6}`;
         head = `<div class="top">${brand}<div><div class="tt">${title}</div><div style="text-align:right;margin-top:4px">${stamp}</div></div></div><div class="two"><div class="box">${billTo}</div><div class="box">${metaBlock}</div></div>`;
     }
-    const close = (o.template === 'tally' || o.template === 'tax1') ? '</div>' : o.template === 'divine' ? '</div><div class="ft"></div>' : o.template === 'banner' ? '</div>' : o.template === 'frame' ? '</div></div>' : '';
+    const close = (o.template === 'tally' || o.template === 'tax1') ? '</div>' : o.template === 'divine' ? '</div><div class="ft"></div>' : (o.template === 'banner' || o.template === 'regal' || o.template === 'imperial') ? '</div>' : (o.template === 'frame' || o.template === 'royal') ? '</div></div>' : '';
     const bodyHTML = `${orig}${head}
 <table><thead>${thead}</thead><tbody>${tbody}</tbody><tfoot>${qtyRow}</tfoot></table>
 <div class="bottom"><div class="bl">${words}${desc}${terms}${qr}</div>${showPrices ? totalsHTML : ''}</div>
@@ -345,7 +373,9 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
   const CARD_TEMPLATES = [
     { id: 'classic', name: 'Classic Red' }, { id: 'midnight', name: 'Midnight Gold' }, { id: 'wave', name: 'Ocean Wave' },
     { id: 'pattern', name: 'Heritage' }, { id: 'split', name: 'Split Panel' }, { id: 'line', name: 'Fine Line' },
-    { id: 'emerald', name: 'Emerald' }, { id: 'sunset', name: 'Sunset' }
+    { id: 'emerald', name: 'Emerald' }, { id: 'sunset', name: 'Sunset' },
+    { id: 'royalnavy', name: 'Royal Navy' }, { id: 'burgundy', name: 'Burgundy Crown' }, { id: 'obsidian', name: 'Obsidian Gold' },
+    { id: 'ivory', name: 'Ivory Heritage' }, { id: 'emeraldgold', name: 'Emerald & Gold' }, { id: 'peacock', name: 'Peacock Court' }
   ];
   function cardHTML(s, id) {
     const name = esc(s.businessName || 'Your Business'), owner = esc(s.ownerName || ''), tag = esc((s.businessDesc || '').slice(0, 60));
@@ -357,6 +387,7 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
       `<div style="display:flex;gap:7px;align-items:center;margin-top:5px;font-size:11px;color:${c};line-height:1.25"><svg width="12" height="12" viewBox="0 0 24 24" fill="${ic}" style="flex:none"><path d="${r[0]}"/></svg><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r[1]}</span></div>`).join('');
     const base = 'position:absolute;inset:0;overflow:hidden;font-family:Inter,Roboto,Arial,sans-serif;';
     const ttl = (c, sz) => `<div style="font-size:${sz || 21}px;font-weight:800;color:${c};line-height:1.1">${name}</div>${owner ? `<div style="font-size:11.5px;color:${c};opacity:.85;margin-top:3px">${owner}</div>` : ''}${tag ? `<div style="font-size:10px;color:${c};opacity:.7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${tag}</div>` : ''}`;
+    if (String(id).indexOf('cu:') === 0) { const cc = (s.customCards || []).find(x => 'cu:' + x.id === id); if (cc) return `<div style="${base}background:#fff"><img src="${esc(cc.img)}" style="width:100%;height:100%;object-fit:cover;display:block"></div>`; }
     if (id === 'custom' && s.customCard) return `<div style="${base}background:#fff"><img src="${esc(s.customCard)}" style="width:100%;height:100%;object-fit:cover;display:block"></div>`;
     switch (id) {
       case 'midnight': return `<div style="${base}background:linear-gradient(135deg,#0F1A33,#1B2B55)"><div style="position:absolute;right:-40px;top:-40px;width:150px;height:150px;border:2px solid #D4AF37;border-radius:50%;opacity:.5"></div><div style="position:absolute;right:-10px;top:-10px;width:90px;height:90px;border:2px solid #D4AF37;border-radius:50%;opacity:.3"></div>
@@ -373,6 +404,18 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
         <div style="position:absolute;left:20px;top:18px;right:20px;display:flex;gap:12px;align-items:center">${logo}<div>${ttl('#fff', 20)}</div></div><div style="position:absolute;left:20px;bottom:14px;right:20px">${rows('#ECFDF5', '#fff')}</div></div>`;
       case 'sunset': return `<div style="${base}background:linear-gradient(135deg,#FF8A3D,#EF1A6B)"><div style="position:absolute;left:-30px;top:-30px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.16)"></div>
         <div style="position:absolute;left:20px;top:18px;right:20px"><div style="display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#fff', 21)}</div></div></div><div style="position:absolute;left:20px;bottom:14px;right:20px">${rows('#fff', '#fff')}</div></div>`;
+      case 'royalnavy': return `<div style="${base}background:linear-gradient(135deg,#0B1B3F,#16316B)"><div style="position:absolute;inset:8px;border:1.5px solid #D4AF37;border-radius:4px"></div><div style="position:absolute;inset:13px;border:.5px solid rgba(212,175,55,.6);border-radius:3px"></div>
+        <div style="position:absolute;left:26px;top:24px;right:26px;display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#F1D98B', 19)}</div></div><div style="position:absolute;left:26px;top:80px;width:56px;height:2px;background:#D4AF37"></div><div style="position:absolute;left:26px;bottom:24px;right:26px">${rows('#E9E2C8', '#D4AF37')}</div></div>`;
+      case 'burgundy': return `<div style="${base}background:linear-gradient(135deg,#4A0A1C,#8B1A34)"><div style="position:absolute;right:-50px;top:-50px;width:170px;height:170px;border-radius:50%;border:2px solid rgba(241,217,139,.55)"></div><div style="position:absolute;right:-20px;top:-20px;width:110px;height:110px;border-radius:50%;border:1px solid rgba(241,217,139,.4)"></div><div style="position:absolute;left:0;right:0;bottom:46px;height:2px;background:linear-gradient(90deg,#D4AF37,transparent)"></div>
+        <div style="position:absolute;left:22px;top:18px;right:22px;display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#FBE9B7', 20)}</div></div><div style="position:absolute;left:22px;bottom:12px;right:22px">${rows('#F6E6D0', '#E8C766')}</div></div>`;
+      case 'obsidian': return `<div style="${base}background:#0D0D0F"><div style="position:absolute;right:-30px;top:-10px;width:120px;height:230px;transform:rotate(22deg);background:linear-gradient(180deg,#E8C766,#9A7420)"></div><div style="position:absolute;right:52px;top:-10px;width:14px;height:230px;transform:rotate(22deg);background:#C9A24B;opacity:.7"></div>
+        <div style="position:absolute;left:22px;top:18px;right:110px;display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#E8C766', 19)}</div></div><div style="position:absolute;left:22px;bottom:16px;right:90px">${rows('#D9D3C0', '#E8C766')}</div></div>`;
+      case 'ivory': return `<div style="${base}background:#FBF6E9"><div style="position:absolute;inset:8px;border:2px solid #B8902F"></div><div style="position:absolute;inset:13px;border:1px solid #B8902F"></div>
+        <div style="position:absolute;left:28px;top:24px;right:28px;text-align:center;font-family:Georgia,'Times New Roman',serif"><div style="display:flex;justify-content:center;align-items:center;gap:10px">${logo}<div style="font-size:19px;font-weight:700;color:#3B2A12;line-height:1.15">${name}</div></div>${owner ? `<div style="font-size:11px;color:#6B5630;margin-top:4px;letter-spacing:.14em;text-transform:uppercase">${owner}</div>` : ''}</div><div style="position:absolute;left:50%;top:82px;width:46px;margin-left:-23px;height:2px;background:#B8902F"></div><div style="position:absolute;left:28px;bottom:22px;right:28px">${rows('#3B2A12', '#B8902F')}</div></div>`;
+      case 'emeraldgold': return `<div style="${base}background:linear-gradient(135deg,#052E26,#0B5D49)"><div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(212,175,55,.09) 0 2px,transparent 2px 14px)"></div><div style="position:absolute;right:16px;top:16px;width:46px;height:46px;border-radius:50%;border:2px solid #D4AF37;display:flex;align-items:center;justify-content:center;color:#D4AF37;font-size:20px">&#10070;</div>
+        <div style="position:absolute;left:22px;top:18px;right:74px;display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#F1D98B', 19)}</div></div><div style="position:absolute;left:22px;bottom:16px;right:22px">${rows('#E6F2EC', '#D4AF37')}</div></div>`;
+      case 'peacock': return `<div style="${base}background:linear-gradient(135deg,#0E3B4A,#14697A)"><div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(241,217,139,.12) 0 1px,transparent 1px 16px),repeating-linear-gradient(-45deg,rgba(241,217,139,.12) 0 1px,transparent 1px 16px)"></div><div style="position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(90deg,#D4AF37,#F1D98B,#D4AF37)"></div>
+        <div style="position:absolute;left:22px;top:22px;right:22px;display:flex;gap:12px;align-items:center">${logo}<div style="min-width:0">${ttl('#fff', 20)}</div></div><div style="position:absolute;left:22px;bottom:16px;right:22px">${rows('#EAF6F8', '#F1D98B')}</div></div>`;
       default: return `<div style="${base}background:#fff"><svg viewBox="0 0 300 176" style="position:absolute;right:0;top:0;width:60%;height:100%"><path d="M60 0 L200 0 L300 0 L300 176 L260 176Z" fill="#FBE9EC"/><path d="M120 10 L190 120 L260 10 L225 10 L190 70 L155 10Z" fill="#F4C6CE" opacity=".8"/></svg>
         <div style="position:absolute;left:20px;top:16px;right:20px;display:flex;justify-content:space-between;align-items:flex-start"><div>${ttl('#E0102F', 21)}</div>${logo || ''}</div>
         <div style="position:absolute;left:20px;bottom:16px;border-left:3px solid #E0102F;padding-left:10px">${rows('#3B3F58', '#0A6FE0')}</div></div>`;

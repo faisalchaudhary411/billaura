@@ -819,3 +819,5 @@ select, input, textarea, button { -webkit-tap-highlight-color: transparent; }
 .ip-ctl .pz-q button{width:32px;height:32px}.ip-ctl .pz-q input{width:56px;height:32px}
 .ip-x{margin-left:auto;width:32px;height:32px;border:0;background:none;color:#EF1A3C;font-size:1rem;cursor:pointer}
 .ip-empty{color:var(--text-muted);font-size:.85rem;padding:12px 0;text-align:center}
+
+.bc-del{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:20px;line-height:26px;padding:0;cursor:pointer;z-index:3}
