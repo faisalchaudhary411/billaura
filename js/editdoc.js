@@ -65,7 +65,7 @@
           ${pur ? `<div class="pm-f"><span class="pm-fl">Supplier bill no.</span><input type="text" data-in="ed-g" data-f="billNo" value="${h(ED.billNo)}"></div>` : ''}</div>
         <div class="doc-card"><div class="doc-label">Items</div><div id="edLines">${ED.lines.map(lineHTML).join('')}</div>
           <div class="ed-find"><input class="form-input" type="search" id="edQ" data-in="ed-q" placeholder="Search item or barcode" autocomplete="off"><button type="button" class="chip-btn" data-action="ed-scan">Scan</button><button type="button" class="chip-btn" data-action="ed-add" data-k="custom">+ Custom</button></div>
-          <div id="edRes"></div></div></div>
+          <div id="edRes"></div></div>
         <div class="doc-card">
           <div class="ed-ln"><span>Discount</span>${seg('discType', ED.discType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="discValue" value="${ED.discValue || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
           <div class="ed-ln"><span>Tax</span>${seg('taxType', ED.taxType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="taxRate" value="${ED.taxRate || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>

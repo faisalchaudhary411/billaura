@@ -7680,10 +7680,18 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       await HisablyCloud.init();
       const sess = HisablyFreemium.getSession();
       if (!HisablyCloud.getSession()) {
-        if (sess && sess.mode === 'cloud' && navigator.onLine) {
-          toast('Cloud session expired – sign in again (More → Cloud account)', 5000);
+        // a slow start or a network blip can look like a lost session: look again before telling the user
+        try { await new Promise(r => setTimeout(r, 4000)); await HisablyCloud.init(); } catch (e) {}
+        if (!HisablyCloud.getSession()) {
+          if (sess && sess.mode === 'cloud' && navigator.onLine) {
+            let last = 0; try { last = +localStorage.getItem('billaura_expired_note') || 0; } catch (e) {}
+            if (Date.now() - last > 12 * 3600 * 1000) {
+              try { localStorage.setItem('billaura_expired_note', String(Date.now())); } catch (e) {}
+              toast('Cloud sync paused – sign in again (More → Cloud account). Your data is safe.', 5000);
+            }
+          }
+          return;
         }
-        return;
       }
       await refreshPlanFromCloud();
       await doCloudSync({ silent: true });

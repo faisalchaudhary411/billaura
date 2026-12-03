@@ -52,14 +52,14 @@
     const { data } = await sb.auth.getSession();
     session = data.session;
     if (session) await loadProfile();
-    sb.auth.onAuthStateChange((_event, s) => {
+    if (!init._bound) { init._bound = true; sb.auth.onAuthStateChange((_event, s) => {
       session = s;
       // Never await supabase calls directly inside this callback (can deadlock)
       setTimeout(() => {
         if (s) loadProfile().catch(() => {});
         else { profile = null; cacheProfile(); }
       }, 0);
-    });
+    }); }
     return { cloud: true, signedIn: !!session, profile };
   }
 
