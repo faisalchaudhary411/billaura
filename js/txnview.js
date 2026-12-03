@@ -185,4 +185,14 @@
   A['pr-open'] = () => { const d = prDoc(); if (!d) return; PR.pur ? C().openPurchaseDetail(d) : C().openInvoiceDetail(d); };
   A['pr-preview'] = () => { if (E.previewDoc && PR) E.previewDoc({ title: 'Receipt', build: prBuild, share: () => { const d = prDoc(); E.helpers.shareAny(`${C().settings.businessName || ''}\n${PR.dir === 'in' ? 'Payment received' : 'Payment paid'}: ${cur()} ${m(PR.amt)}\n${PR.dir === 'in' ? 'From' : 'To'}: ${d ? (PR.pur ? d.supplierName : d.customerName) : ''}\nDate: ${C().formatDate(PR.date)}\nMode: ${PR.mode}`); } }); };
   E.perms['pr-open'] = null; E.perms['pr-preview'] = null;
+
+  // Delivery Note: open it in the app (preview with Print / Share) instead of firing the print dialog blindly
+  A['delivery-note'] = t => {
+    const inv = C().invoices.find(x => x.id === (t.dataset.id || (TV && TV.id))); const T = window.BillauraTemplates; if (!inv || !T) return;
+    const o = { deliveryNote: true };
+    E.previewDoc({ title: 'Delivery Note ' + inv.number, build: () => T.build(inv, C().tplCtx(), o),
+      print: () => T.printDoc(inv, C().tplCtx(), o).catch(() => C().toast('Print failed')),
+      share: () => { C().toast('Preparing PDF…'); T.pdf(inv, C().tplCtx(), o, 'DeliveryNote-' + inv.number + '.pdf').then(() => C().toast('PDF saved')).catch(() => C().toast('PDF failed – try Print')); } });
+  };
+  E.perms['delivery-note'] = 'sales';
 })();

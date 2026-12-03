@@ -8226,10 +8226,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const tag = String(rel.tag_name || '');
       if (tag && semverGt(tag, window.BILLAURA_VERSION || '0')) {
         updateNotice = { id: 'upd-' + tag, kind: 'update', title: 'Billaura ' + tag.replace(/^v/, '') + ' is available', body: 'A new version of the Android app is ready. Download it and install over the current one - your data stays safe.', cta_label: 'Download update', cta_url: APK_URL, created_at: rel.published_at || new Date().toISOString(), priority: 1 };
-        updateBell(); maybeShowNoticePopup();
+        updateBell(); popupSoon();
       }
     } catch (e) {}
   }
+  // the app may still be booting (or a sheet open) when a notice arrives: keep trying for a while
+  function popupSoon() { let n = 0; const t = setInterval(() => { n++; maybeShowNoticePopup(); if (n > 25) clearInterval(t); }, 4000); maybeShowNoticePopup(); }
   async function refreshAnnouncements() {
     try {
       if (window.HisablyCloud && HisablyCloud.ready() && HisablyCloud.getSession()) {
@@ -8237,7 +8239,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         jset(ANN_KEY, announcements);
       }
     } catch (e) { /* table not created yet or offline: keep what we have */ }
-    updateBell(); maybeShowNoticePopup();
+    updateBell(); popupSoon();
   }
   function noticeBodyHTML(n) { return escapeHtml(n.body || '').replace(/\n/g, '<br>'); }
   function noticeActionsHTML(n) {
@@ -8595,6 +8597,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Init
   // ---------- Bridge for js/counter.js (counter pack: POS v2, shifts, returns, PO, counts, expiry, backups) ----------
   window.BillauraCore = {
+    versionText, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
     get products() { return products; }, get customers() { return customers; }, get suppliers() { return suppliers; },
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },

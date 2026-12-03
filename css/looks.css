@@ -364,3 +364,9 @@ html.tr-on .sf-bi { display: flex; justify-content: space-between; align-items: 
 html.tr-on .sf-bi span { font-weight: 600; font-size: .8rem; }
 .ed-form .save-bar .vs-savenew, .tv-bar .vs-savenew { background: #fff; color: #5C6378; border: 1.5px solid #D9DCE6; box-shadow: none; }
 html.tr-on .ed-form .save-bar .vs-savenew, html.tr-on .tv-bar .vs-savenew { border: 0; }
+.tr-dr-ver { flex: none; text-align: center; padding: 10px 14px calc(10px + var(--safe-bottom, 0px)); border-top: 1px solid #E5E7EB; font-size: .78rem; color: #6B7287; background: #fff; }
+.tr-dr-ver small { color: #98A0B3; font-size: .68rem; }
+.tr-dr-upd { display: block; width: 100%; margin-bottom: 8px; border: 0; border-radius: 8px; padding: 9px; background: var(--tr-r, #E0153A); color: #fff; font-weight: 700; font-size: .78rem; cursor: pointer; }
+/* bottom bars of gate pass / challan / POS sit on the screen edge when the bottom nav is hidden */
+html.tr-on .pos-cart { bottom: var(--safe-bottom, 0px) !important; }
+html.tr-on .pos-cart ~ *, html.tr-on .gp-form, html.tr-on .dc-form { scroll-margin-bottom: 90px; }

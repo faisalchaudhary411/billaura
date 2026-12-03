@@ -109,6 +109,7 @@
       r('store', 'My Online Store', 'data-view="online-store"'),
       extra.length ? g('cp', 'inbox', 'Counter Pack', extra) : '',
       sep,
+      r('users', 'Cloud account', 'data-action="cloud-auth"'),
       r('sync', 'Sync &amp; Share', 'data-view="sync"'),
       r('store', 'My Businesses', 'data-view="companies"'),
       r('gear', 'Settings', 'data-view="settings"'),
@@ -120,12 +121,17 @@
       r('crown', 'Billaura Plans', 'data-action="open-plans"')
     ].join('') + sep + (location.protocol === 'billaura:' ? '' : '<div class="tr-dr-row tr-dr-desk" data-action="desktop-info"><span class="tr-win">&#9635;</span><span>Get Desktop billing software</span></div>');
   };
+  function verBlock() {
+    let u = null; try { u = C().updateInfo(); } catch (e) {}
+    return `<div class="tr-dr-ver">${u ? `<button type="button" class="tr-dr-upd" data-action="note-cta" data-id="${h(u.id)}">${h(u.title)} &ndash; tap to download</button>` : ''}<div><b>Billaura</b> <span id="verLbl">${h(C().versionText())}</span></div><small>&copy; ${new Date().getFullYear()} Billaura. All rights reserved.</small></div>`;
+  }
   function openDrawer() {
     closeDrawer();
     const s = C().settings; let email = ''; try { const ss = window.HisablyCloud && HisablyCloud.getSession && HisablyCloud.getSession(); email = (ss && ss.user && ss.user.email) || ''; } catch (e) {}
     const d = document.createElement('div'); d.id = 'trDrawer'; d.className = 'tr-drawer';
     d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head"><div class="tr-dr-top"><div class="tr-dr-logo" ${C().isStaff() ? '' : 'data-view="business-profile" title="Business details"'}>${s.logo ? `<img src="${h(s.logo)}" alt="">` : ico('store')}${C().isStaff() ? '' : '<i class="tr-dr-ed">&#9998;</i>'}</div>${C().isStaff() ? '' : '<button type="button" class="tr-dr-co" data-view="companies">My Companies</button>'}</div><b ${C().isStaff() ? '' : 'data-view="business-profile"'}>${h(s.businessName || 'My Business')}</b><span ${C().isStaff() ? '' : 'data-action="open-account"'}>${h(C().isStaff() ? (C().staffName() || email) : email)}</span></div>
-      <div class="tr-dr-list">${drawerRows()}</div></div>`;
+      <div class="tr-dr-list">${drawerRows()}</div>${verBlock()}</div>`;
+    try { C().ensureLatestTag(); } catch (e) {}
     d.addEventListener('click', e => { const t = e.target.closest('[data-view],[data-action]'); if (t && t.dataset.action !== 'tr-grp' && t.dataset.action !== 'tr-close') setTimeout(closeDrawer, 0); });
     document.getElementById('app').appendChild(d); requestAnimationFrame(() => d.classList.add('open'));
   }
