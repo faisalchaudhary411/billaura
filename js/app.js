@@ -5086,14 +5086,14 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
 
   const HEADER_ALIASES = {
-    name: ['name', 'product', 'product name', 'item', 'item name', 'title'],
+    name: ['name', 'product', 'product name', 'item', 'item name', 'title', 'party name'],
     category: ['category', 'group', 'type', 'department'],
     price: ['selling price', 'price', 'sale price', 'sell price', 'rate', 'mrp', 'retail price'],
     cost: ['cost price', 'cost', 'purchase price', 'buying price', 'buy price'],
-    stock: ['stock', 'qty', 'quantity', 'opening stock', 'in stock'],
-    unit: ['unit', 'uom'],
-    lowStock: ['low stock alert', 'low stock', 'reorder level', 'min stock', 'alert'],
-    barcode: ['barcode', 'sku', 'code', 'barcode / qr'],
+    stock: ['stock', 'qty', 'quantity', 'opening stock', 'in stock', 'opening stock quantity', 'opening stock qty', 'current stock quantity', 'current stock qty', 'current stock', 'closing stock'],
+    unit: ['unit', 'uom', 'base unit', 'primary unit'],
+    lowStock: ['low stock alert', 'low stock', 'reorder level', 'min stock', 'alert', 'minimum stock quantity', 'minimum stock qty', 'min stock quantity', 'minimum stock to maintain'],
+    barcode: ['barcode', 'sku', 'code', 'barcode / qr', 'item code'],
     notes: ['notes', 'note', 'description', 'details']
   };
   function parseNum(v) {
@@ -5107,7 +5107,15 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   function planImport(text, opts) {
     const rows = parseCSV(text);
     if (rows.length < 2) return { error: 'The file is empty or has no product rows.' };
-    const header = rows[0].map(h => h.trim().toLowerCase().replace(/[_*]+/g, ' ').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim());
+    const normH = r => r.map(h => String(h == null ? '' : h).trim().toLowerCase().replace(/[_*]+/g, ' ').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim());
+    // Find the header row (Vyapar and other exports can have title/blank rows above it)
+    let hdr = 0, bestScore = -1;
+    for (let k = 0; k < Math.min(rows.length, 15); k++) {
+      const h = normH(rows[k]);
+      const sc = Object.values(HEADER_ALIASES).filter(names => h.some(x => names.includes(x))).length + (HEADER_ALIASES.name.some(n => h.includes(n)) ? 5 : 0);
+      if (sc > bestScore) { bestScore = sc; hdr = k; }
+    }
+    const header = normH(rows[hdr]);
     const col = {};
     Object.entries(HEADER_ALIASES).forEach(([key, names]) => {
       const i = header.findIndex(h => names.includes(h));
@@ -5125,8 +5133,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
     const plan = { adds: [], updates: [], skipped: [], newCategories: new Set(), colsFound: Object.keys(col) };
     const seen = new Map();   // key in file -> index in adds/updates (last row wins)
-    rows.slice(1).forEach((r, idx) => {
-      const line = idx + 2;
+    rows.slice(hdr + 1).forEach((r, idx) => {
+      const line = idx + hdr + 2;
       const name = text0(get(r, 'name'));
       if (!name) { plan.skipped.push(`Row ${line}: no name`); return; }
       const rec = { name };
@@ -5135,8 +5143,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         const raw = get(r, k);
         if (raw === undefined || raw === '') return;
         const n = parseNum(raw);
-        if (Number.isNaN(n) || n < 0) { bad = `${label} "${raw}" is not a valid number`; return; }
-        rec[k] = int ? Math.round(n) : round2(n);
+        if (Number.isNaN(n) || (n < 0 && k !== 'stock')) { bad = `${label} "${raw}" is not a valid number`; return; }
+        rec[k] = k === 'stock' && n < 0 ? 0 : (int ? Math.round(n) : round2(n));   // Vyapar allows negative stock; start those at 0
       };
       numField('price', 'Selling price'); numField('cost', 'Cost price'); numField('stock', 'Stock', true); numField('lowStock', 'Low stock', true);
       if (bad) { plan.skipped.push(`Row ${line} (${name}): ${bad}`); return; }
@@ -5228,7 +5236,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             <button class="menu-item" data-action="bulk-template"><div>Download blank CSV template</div></button>
             ${undo ? `<button class="menu-item" data-action="bulk-undo"><div>Undo last price change<span class="menu-sub">${escapeHtml(undo.label)} · ${formatDate(undo.at)}</span></div></button>` : ''}
           </div>
-          <input type="file" id="bulkImportFile" accept=".csv,text/csv,text/plain" style="display:none" />
+          <input type="file" id="bulkImportFile" accept=".csv,.xls,.xlsx,.ods,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" />
         </div>
       </div>`;
   }
@@ -6189,14 +6197,35 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     });
   }
 
-  // ---- Import parties (CSV: name,phone,address) ----
-  function importPartiesPick() {
-    const input = document.createElement('input'); input.type = 'file'; input.accept = '.csv,text/csv,text/plain';
-    input.onchange = () => {
-      const f = input.files && input.files[0]; if (!f) return;
+  // Read a CSV or Excel (.xls/.xlsx/.ods) file and hand back CSV text
+  function readSheetFile(file, cb, onErr) {
+    const isXl = /\.(xls|xlsx|xlsm|ods)$/i.test(file.name || '');
+    const fail = () => (onErr ? onErr() : toast('Could not read the file'));
+    if (!isXl) { const r = new FileReader(); r.onload = () => cb(String(r.result || '')); r.onerror = fail; r.readAsText(file, 'utf-8'); return; }
+    const conv = () => {
       const r = new FileReader();
       r.onload = () => {
-        const rows = parseCSV(String(r.result));
+        try {
+          const wb = XLSX.read(new Uint8Array(r.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          cb(XLSX.utils.sheet_to_csv(ws, { FS: ',', RS: '\n' }));
+        } catch (e) { toast('Could not read this Excel file'); }
+      };
+      r.onerror = fail; r.readAsArrayBuffer(file);
+    };
+    if (window.XLSX) return conv();
+    const sc = document.createElement('script'); sc.src = 'js/xlsx.mini.min.js'; sc.onload = conv;
+    sc.onerror = () => toast('Excel reader could not load - connect to the internet once and try again');
+    document.head.appendChild(sc);
+  }
+
+  // ---- Import parties (CSV: name,phone,address) ----
+  function importPartiesPick() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = '.csv,.xls,.xlsx,.ods,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    input.onchange = () => {
+      const f = input.files && input.files[0]; if (!f) return;
+      readSheetFile(f, (txt) => {
+        const rows = parseCSV(txt);
         let added = 0;
         rows.forEach((row, i) => {
           if (i === 0 && /name/i.test(row[0] || '')) return;
@@ -6206,8 +6235,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           customers.push({ id: uid(), name, phone: (row[1] || '').trim(), address: (row[2] || '').trim(), notes: '' }); added++;
         });
         persist(); toast(`${added} part${added === 1 ? 'y' : 'ies'} imported`); render();
-      };
-      r.readAsText(f);
+      });
     };
     input.click();
   }
@@ -7504,10 +7532,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       if (file.size > 5 * 1024 * 1024) { toast('File too large (max 5 MB)'); return; }
-      const reader = new FileReader();
-      reader.onload = () => openImportPreview(String(reader.result || ''));
-      reader.onerror = () => toast('Could not read the file');
-      reader.readAsText(file, 'utf-8');
+      readSheetFile(file, (txt) => openImportPreview(txt));
     } else if (e.target.id === 'importUpdateStock' && pendingImportText) {
       renderImportPreview(e.target.checked);
     }
@@ -7586,8 +7611,11 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const rt = ts(r.updatedAt), lt = ts(settings.updatedAt);
     // Fresh install / cleared data: the cloud profile always wins over empty defaults
     const localEmpty = !PROFILE_FIELDS.some(f => profileFilled(f[0]));
-    if (localEmpty && Object.keys(r).length) { settings = Object.assign({}, settings, r); return null; }
-    if (rt > lt) { settings = Object.assign({}, settings, r); return null; }
+    // Simple/Full view is a per-device choice: never let the cloud copy flip it back
+    const keepUi = settings.uiMode;
+    const fromCloud = () => { settings = Object.assign({}, settings, r); if (keepUi) settings.uiMode = keepUi; else if (r.uiMode == null) delete settings.uiMode; };
+    if (localEmpty && Object.keys(r).length) { fromCloud(); return null; }
+    if (rt > lt) { fromCloud(); return null; }
     if (lt > rt) return settings;
     return null;
   }
@@ -8139,7 +8167,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           try { const sh = await HisablyCloud.fetchShop(); const rs = sh && sh.settings; if (rs && typeof rs === 'object' && rs.businessName && rs.businessName !== 'My Business') cloudProfile = rs; } catch (e) { /* fall back to seeding */ }
         }
         if (cloudProfile) {
-          settings = Object.assign({}, settings, cloudProfile);
+          { const ui = settings.uiMode; settings = Object.assign({}, settings, cloudProfile); if (ui) settings.uiMode = ui; else delete settings.uiMode; }
           persist();
         }
         // A new account starts with a blank, white-label profile (0% complete); nothing is copied from sign-up
