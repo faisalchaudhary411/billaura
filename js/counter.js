@@ -111,7 +111,7 @@
   };
 
   // ---------------- Share a report screen / aging ----------------
-  const SHARE_VIEWS = ['profit-loss', 'daybook-detail', 'cash-in-hand', 'sale-report', 'stock-summary', 'low-stock', 'trial-balance', 'balance-sheet', 'item-pl', 'party-pl', 'bill-pnl'];
+  const SHARE_VIEWS = ['profit-loss', 'daybook-detail', 'cash-in-hand', 'stock-summary', 'low-stock', 'trial-balance', 'balance-sheet', 'item-pl', 'party-pl', 'bill-pnl'];
   E.afterRender = function (view, el) {
     if (SHARE_VIEWS.includes(view)) {
       const b = document.createElement('button'); b.className = 'icon-btn'; b.dataset.action = 'share-screen'; b.setAttribute('aria-label', 'Share'); b.innerHTML = C().ico('share') || '⤴'; el.right.appendChild(b);

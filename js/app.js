@@ -7424,6 +7424,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         if (!n) break;
         markNoticesRead([n.id]); closeModal();
         if (n.cta_action === 'open-plans') openPlansModal();
+        else if (window.BillauraNotify && BillauraNotify.cta(n)) { /* handled */ }
         else if (n.cta_url) window.open(n.cta_url, '_blank');
         break;
       }
@@ -8277,7 +8278,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   let annRead = new Set(jget(ANN_READ, []));
   let annPopped = new Set(jget(ANN_POP, []));
   let updateNotice = null;
-  function noticeList() { const l = announcements.slice(); if (updateNotice) l.unshift(updateNotice); return l; }
+  function noticeList() { const l = announcements.slice(); if (updateNotice) l.unshift(updateNotice); try { if (window.BillauraNotify) l.unshift(...BillauraNotify.local()); } catch (e) {} return l; }
   function unreadNotices() { return noticeList().filter(n => !annRead.has(n.id)); }
   function markNoticesRead(ids) {
     let ch = false; ids.forEach(i => { if (!annRead.has(i)) { annRead.add(i); ch = true; } });
@@ -8337,8 +8338,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function viewNotifications() {
     const list = noticeList();
-    const KIND = { info: 'News', update: 'Update', offer: 'Offer', warning: 'Important' };
+    const KIND = { info: 'News', update: 'Update', offer: 'Offer', warning: 'Important', report: 'Report', due: 'Reminder', stock: 'Stock' };
     return `<div class="fade-in" style="padding:14px">
+      ${window.BillauraNotify ? BillauraNotify.panel() : ''}
       <div class="menu-card" style="margin:0 0 12px"><div class="m-row" data-view="reminders"><div class="grow">Payment reminders<small>Customers who owe you money</small></div><span class="chev">›</span></div></div>
       ${list.length ? list.map(n => `<div class="note ${escapeHtml(n.kind || 'info')} ${annRead.has(n.id) ? '' : 'unread'}">
         <div class="note-h"><span class="note-k">${KIND[n.kind] || 'News'}</span><span class="note-d">${escapeHtml(formatDate(n.created_at))}</span></div>

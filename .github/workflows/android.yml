@@ -62,6 +62,12 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+      - name: Notification permission (Android 13+)
+        working-directory: android-app
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q POST_NOTIFICATIONS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' "$M"
+          grep -n "POST_NOTIFICATIONS" "$M"
       - name: Icon and launch screen
         continue-on-error: true
         working-directory: android-app
