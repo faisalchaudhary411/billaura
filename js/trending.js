@@ -56,7 +56,7 @@
     const tab = (k, label, ok) => ok === false ? '' : `<button class="tr-tab${TAB === k ? ' active' : ''}" data-action="tr-tab" data-v="${k}">${label}</button>`;
     const addBtn = TAB === 'party' ? `<button class="tr-new" data-action="add-customer">+ New Party</button>` : TAB === 'items' ? (can('items_edit') ? `<button class="tr-new" data-action="add-product">+ New Item</button>` : '') : '';
     const c = C(), now = new Date(); let get = 0, sale = 0;
-    c.customers.forEach(x => { try { get += c.customerBalance(x.id, x.name, x.phone).due || 0; } catch (e) {} });
+    try { get = c.netTotals().receivable; } catch (e) { c.customers.forEach(x => { try { get += c.customerBalance(x.id, x.name, x.phone).due || 0; } catch (e2) {} }); }   // includes walk-in invoices that are not paid in full
     c.invoices.forEach(i => { const d = new Date(i.date), g = c.docSign(i); if (g && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) sale += g * (i.total || 0); });
     const cards = `<div class="tr-stats"><div class="tr-stat"><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#13B97A" stroke-width="2.4"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 8 17 17 8 17"/></svg>You'll Get</span><b>${cur()} ${m(get)}</b></div>
       <div class="tr-stat tr-stat-tap" ${can('reports') ? 'data-action="sr-open-month" role="button"' : ''}><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="2.2"><path d="M6 3h9l4 4v14H6z"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="14" y2="16"/></svg>Sale (${now.toLocaleString('en-US', { month: 'short' })})</span><b>${cur()} ${m(sale)}</b></div></div>`;

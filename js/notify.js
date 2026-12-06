@@ -16,11 +16,7 @@
   const NATIVE = () => (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications) || null;
   const on = k => S()[k] !== false;                       // all three are on unless the owner switched them off
 
-  function owedNow() {
-    const c = C(); let n = 0, sum = 0;
-    c.customers.forEach(x => { try { const d = (c.customerBalance(x.id, x.name, x.phone) || {}).due || 0; if (d > 0.5) { n++; sum += d; } } catch (e) {} });
-    return { n, sum };
-  }
+  function owedNow() { let sum = 0; try { sum = C().netTotals().receivable || 0; } catch (e) {} return { n: sum > 0.5 ? 1 : 0, sum }; }
   const lowCount = () => { try { return (C().lowStockItems() || []).length; } catch (e) { return 0; } };
 
   function weekSale(a, b) {
@@ -52,7 +48,7 @@
       }
       if (now.getHours() >= 10 && on('notifDue')) {
         const o = owedNow();
-        if (o.n) changed = add({ id: 'due-' + iso(now), kind: 'due', title: 'Payments to collect', body: `${o.n} customer${o.n === 1 ? '' : 's'} still owe${o.n === 1 ? 's' : ''} you ${cur} ${m(o.sum)} in total.`, cta_label: 'Send reminders', cta_action: 'nf-due' }) || changed;
+        if (o.n) changed = add({ id: 'due-' + iso(now), kind: 'due', title: 'Payments to collect', body: `Customers still owe you ${cur} ${m(o.sum)} in total.`, cta_label: 'Send reminders', cta_action: 'nf-due' }) || changed;
       }
       if (now.getHours() >= 9 && on('notifLow')) {
         const l = lowCount();

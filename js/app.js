@@ -8690,6 +8690,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     savePurchase(p) { purchases.unshift(p); },
     unread() { try { return unreadNotices().length; } catch (e) { return 0; } },
     lowStockItems() { return lowStockItems(); },
+    netTotals() { return netTotals(); },
     trashInvoice(inv) { trashPush('invoice', inv); invoices = invoices.filter(x => x.id !== inv.id); },
     republishStore(silent) { return republishStore(silent); },
     compressImage(f, max) { return compressImage(f, max); },

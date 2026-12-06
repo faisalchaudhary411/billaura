@@ -7,7 +7,8 @@
   const h = s => C().escapeHtml(s), m = n => C().money(n), cur = () => C().settings.currency || 'Rs';
   const pad = n => String(n).padStart(2, '0');
   const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  const R = { range: 'month', from: '', to: '', party: '', cr: true };
+  const R = { range: 'month', from: '', to: '', party: '', type: 'both' };
+  const TYPES = [['both', 'Sale & Cr. Note'], ['sale', 'Sale'], ['cr', 'Credit Note']];
   const RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This Week'], ['lastweek', 'Last Week'], ['month', 'This Month'], ['lastmonth', 'Last Month'], ['quarter', 'This Quarter'], ['year', 'This Year'], ['custom', 'Custom']];
 
   function span(key) {
@@ -31,7 +32,7 @@
     const c = C(), [f, t] = range(), out = [];
     c.invoices.forEach(i => {
       const sg = c.docSign(i); if (!sg) return;               // estimates / quotations are not sales
-      if (sg < 0 && !R.cr) return;
+      if ((sg < 0 && R.type === 'sale') || (sg > 0 && R.type === 'cr')) return;
       const d = String(i.date || '').slice(0, 10); if (d < f || d > t) return;
       if (R.party && (i.customerId || i.customerName) !== R.party) return;
       const total = Number(i.total) || 0, due = sg > 0 ? Math.max(0, total - (Number(i.paidAmount) || 0)) : 0;
@@ -42,7 +43,7 @@
   }
   const sums = r => ({ n: r.length, sale: r.reduce((s, x) => s + x.sg * x.total, 0), due: r.reduce((s, x) => s + x.due, 0) });
   const partyName = () => { if (!R.party) return 'All Party'; const c = C().customers.find(x => x.id === R.party); return c ? c.name : R.party; };
-  const typeTxt = () => R.cr ? 'Sale & Cr. Note' : 'Sale';
+  const typeTxt = () => (TYPES.find(x => x[0] === R.type) || TYPES[0])[1];
 
   E.views['sale-report'] = {
     title: 'Sale Report',
@@ -56,7 +57,7 @@
           <div class="sr-dts"><input type="date" class="sr-dt" data-ch="sr-from" value="${f}" aria-label="From"><span class="sr-to">TO</span><input type="date" class="sr-dt" data-ch="sr-to" value="${t}" aria-label="To"></div>
         </div>
         <div class="sr-fl"><span>Filters Applied:</span><button class="sr-fbtn" data-action="sr-filters"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5"/></svg>Filters</button></div>
-        <div class="sr-chips"><span class="sr-chip"><b>Txns Type</b> - ${typeTxt()}</span><span class="sr-chip"><b>Party</b> - ${h(partyName())}</span></div>
+        <div class="sr-chips"><button type="button" class="sr-chip" data-action="sr-filters" data-tab="type"><b>Txns Type</b> - ${typeTxt()}</button><button type="button" class="sr-chip" data-action="sr-filters" data-tab="party"><b>Party</b> - ${h(partyName())}</button></div>
         <div class="sr-body">
           <div class="sr-sum"><div><small>No of Txns</small><b>${s.n}</b></div><div><small>Total Sale</small><b>${cur()} ${m(s.sale)}</b></div><div class="due"><small>Balance Due</small><b>${cur()} ${m(s.due)}</b></div></div>
           ${r.length ? r.map(x => `<div class="sr-card" data-action="view-invoice" data-id="${h(x.id)}"><div class="sr-r"><b>${h(x.name)}</b><span>${x.ret ? 'RETURN' : 'SALE'} ${h(String(x.no).replace(/^[A-Za-z]+-/, ''))}<br>${h(C().formatDate(x.date).toUpperCase())}</span></div>
@@ -75,15 +76,20 @@
   A['sr-open-month'] = () => E.openSaleReport('month');
   A['sale-report-week'] = () => E.openSaleReport('lastweek');
 
-  A['sr-filters'] = () => {
-    const c = C(), sheet = document.getElementById('modalRoot');
-    sheet.innerHTML = c.modalShell('Filters', `<div style="padding:4px 18px 22px">
-      <label class="sr-lab">Party</label>
-      <select id="srParty" class="sr-sel2"><option value="">All Party</option>${c.customers.slice().sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${h(x.id)}" ${R.party === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select>
-      <label class="sr-lab sr-ck"><input type="checkbox" id="srCr" ${R.cr ? 'checked' : ''}> Include sale returns (credit notes)</label>
-      <button class="btn btn-primary" style="width:100%;margin-top:14px" data-action="sr-apply">Apply</button></div>`);
-  };
-  A['sr-apply'] = () => { const p = document.getElementById('srParty'), k = document.getElementById('srCr'); R.party = p ? p.value : ''; R.cr = k ? k.checked : true; C().closeModal(); redraw(); };
+  let FD = null;   // draft while the filter sheet is open
+  const radio = (k, v, label, on) => `<div class="sr-opt" data-action="sr-pick" data-k="${k}" data-v="${h(v)}"><span>${h(label)}</span><i class="sr-rd ${on ? 'on' : ''}"></i></div>`;
+  function filterSheet() {
+    const c = C();
+    const body = FD.tab === 'type' ? TYPES.map(x => radio('type', x[0], x[1], FD.type === x[0])).join('')
+      : radio('party', '', 'All Party', !FD.party) + c.customers.slice().sort((a, b) => a.name.localeCompare(b.name)).map(x => radio('party', x.id, x.name, FD.party === x.id)).join('');
+    document.getElementById('modalRoot').innerHTML = c.modalShell('Filters', `<div class="sr-fs"><div class="sr-fl2"><div class="sr-ft ${FD.tab === 'type' ? 'on' : ''}" data-action="sr-ftab" data-tab="type">By Txns Type</div><div class="sr-ft ${FD.tab === 'party' ? 'on' : ''}" data-action="sr-ftab" data-tab="party">By Party</div></div><div class="sr-fr">${body}</div></div>
+      <div class="sr-fbar"><button class="btn btn-outline" data-action="sr-reset">Reset</button><button class="btn btn-primary" data-action="sr-apply">Apply</button></div>`);
+  }
+  A['sr-filters'] = t => { FD = { tab: (t && t.dataset && t.dataset.tab) || 'type', type: R.type, party: R.party }; filterSheet(); };
+  A['sr-ftab'] = t => { if (!FD) return; FD.tab = t.dataset.tab; filterSheet(); };
+  A['sr-pick'] = t => { if (!FD) return; FD[t.dataset.k] = t.dataset.v; filterSheet(); };
+  A['sr-reset'] = () => { if (!FD) return; FD.type = 'both'; FD.party = ''; filterSheet(); };
+  A['sr-apply'] = () => { if (FD) { R.type = FD.type; R.party = FD.party; } FD = null; C().closeModal(); redraw(); };
 
   const sheetOf = (title, items) => {
     document.getElementById('modalRoot').innerHTML = C().modalShell(title, `<div class="sheet-list">${items.map(x => `<div class="list-row" data-action="${x[0]}"><div class="list-row-left"><div class="list-row-icon">${x[2] || ''}</div><div class="list-row-label">${x[1]}</div></div></div>`).join('')}</div>`);
