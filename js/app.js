@@ -2331,16 +2331,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Product picker sheet: search + tap to add (count badge shows what is already on the bill)
   function openItemPicker(lines, addProduct, allow) {
     const cur = settings.currency;
-    function rows(q) {
-      q = (q || '').trim().toLowerCase();
-      const list = products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q));
-      if (!list.length) return '<div class="doc-empty">No products found</div>';
-      return list.map(p => {
-        const n = (lines.find(l => l.productId === p.id) || {}).qty || 0;
-        const blocked = allow ? !allow(p) : false; // return-only hard block
-        const low = !blocked && (p.stock == null ? false : p.stock <= 0);
-        const stockLabel = blocked ? 'Not on that invoice' : (low ? 'Out of stock' : ('Stock: ' + p.stock));
-        return `<div class="pick-row${blocked ? ' out' : ''}${low ? ' low-stock' : ''}" data-pid="${p.id}" data-low="${low ? '1' : '0'}">
+    function rowHtml(p) {
+      const n = (lines.find(l => l.productId === p.id) || {}).qty || 0;
+      const blocked = allow ? !allow(p) : false; // return-only hard block
+      const low = !blocked && (p.stock == null ? false : p.stock <= 0);
+      const stockLabel = blocked ? 'Not on that invoice' : (low ? 'Out of stock' : ('Stock: ' + p.stock));
+      return `<div class="pick-row${blocked ? ' out' : ''}${low ? ' low-stock' : ''}" data-pid="${p.id}" data-low="${low ? '1' : '0'}">
           <div class="pick-info">
             <div class="pick-name">${escapeHtml(p.name)}</div>
             <div class="pick-sub">${stockLabel}${p.barcode ? ' · ' + escapeHtml(p.barcode) : ''}</div>
@@ -2351,7 +2347,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             ${blocked ? '' : '<span class="pick-add">+</span>'}
           </div>
         </div>`;
-      }).join('');
+    }
+    const SHOW = 60;   // thousands of rows made this sheet slow on phones: show the first 60, search finds the rest
+    function rows(q) {
+      q = (q || '').trim().toLowerCase();
+      const list = products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q));
+      if (!list.length) return '<div class="doc-empty">No products found</div>';
+      return list.slice(0, SHOW).map(rowHtml).join('') + (list.length > SHOW ? `<div class="doc-empty">${list.length - SHOW} more items - type in the search box to find them</div>` : '');
     }
     $('#modalRoot').innerHTML = `
       <div class="modal-overlay" id="pickOverlay">
@@ -2372,7 +2374,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         </div>
       </div>`;
     const list = document.getElementById('pickList'), s = document.getElementById('pickSearch');
-    s.addEventListener('input', () => { list.innerHTML = rows(s.value); });
+    let _pt; s.addEventListener('input', () => { clearTimeout(_pt); _pt = setTimeout(() => { list.innerHTML = rows(s.value); }, 120); });
     const cT = document.getElementById('customToggle'), cF = document.getElementById('customForm');
     if (cT && cF) {
       cT.addEventListener('click', () => { cF.style.display = cF.style.display === 'none' ? '' : 'none'; });
@@ -2393,7 +2395,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const ok = addProduct(r.dataset.pid, 1);
       if (ok) {
         if (r.dataset.low === '1') toast('Added with warning: out of stock', 2500);
-        list.innerHTML = rows(s.value);
+        const pr = products.find(x => x.id === r.dataset.pid); if (pr) r.outerHTML = rowHtml(pr);   // refresh just this row
       }
     });
   }
