@@ -209,7 +209,8 @@ html.tr-on .tr-savebar .btn-primary { flex: 1.4; }
 html.tr-on .doc-form #docTotals { clip-path: none; }
 html.tr-on .doc-form #docPay { background: #F2F2F2; position: relative; padding-bottom: 18px; -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50%/12px 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50%/12px 100%; }
 html.tr-on .doc-card-head .doc-label { font-weight: 700; color: #1F2433; font-size: .95rem; }
-html.tr-on #docLines .line-item, html.tr-on #docLines > div { background: #F2F2F2; border-radius: 6px; }
+html.tr-on #docLines .line-item, html.tr-on #docLines > div:not(.sf-bi) { background: #F2F2F2; border-radius: 6px; }
+html.tr-on #docLines > .line-card { padding: 12px; margin-bottom: 8px; border-bottom: 0; }
 
 /* ---- edit document screen ---- */
 .ed-title { font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; }

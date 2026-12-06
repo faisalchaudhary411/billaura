@@ -557,6 +557,8 @@
       window._docLines.length = 0;
     }
     closeModal();
+    // Trending/Modern have no separate Menu page (the drawer is the menu): never show the old one
+    if (view === 'more' && document.documentElement.classList.contains('tr-on')) { view = 'home'; options = Object.assign({}, options, { replace: true }); }
     if (isStaff()) {
       const need = viewPerm(view, docCtx.type);
       if (need && !can(need)) { toast('Your role does not allow that'); if (view === 'create-invoice') docCtx = {}; view = 'home'; }
@@ -1996,7 +1998,7 @@
             <div class="line-top"><span class="line-name">${escapeHtml(l.name)}${(oos || over) ? ' <span class="line-warn">' + (oos ? 'Out of stock' : 'Low stock') + '</span>' : ''}</span>
               <button type="button" class="line-x" data-del="${i}" aria-label="Remove">✕</button></div>
             <div class="line-grid">
-              <div class="qty-control"><button type="button" class="qty-btn" data-q="-1" data-i="${i}">−</button><span class="qty-value">${l.qty}</span><button type="button" class="qty-btn" data-q="1" data-i="${i}">+</button></div>
+              <div class="qty-control"><button type="button" class="qty-btn" data-q="-1" data-i="${i}">−</button><input class="qty-value" type="number" inputmode="decimal" min="0" step="any" data-qty="${i}" value="${l.qty}" aria-label="Quantity" /><button type="button" class="qty-btn" data-q="1" data-i="${i}">+</button></div>
               <div class="line-rate"><span>×</span><input type="number" inputmode="decimal" min="0" step="any" data-rate="${i}" value="${l.price}"${!can('discount') ? ' readonly' : ''} /></div>
               <div class="line-amt" id="la-${i}">${cur} ${money(l.price * l.qty)}</div>
             </div>
@@ -2060,6 +2062,29 @@
         }
         renderLines();
       } else if (d) { lines.splice(+d.dataset.del, 1); renderLines(); }
+    });
+    // Typed quantity (e.g. 10, 1000, 2.5): update live while typing, validate when the field loses focus
+    linesBox.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('[data-qty]')) { try { e.target.select(); } catch (x) {} } });
+    linesBox.addEventListener('input', e => {
+      const qi = e.target.closest('[data-qty]'); if (!qi) return;
+      const l = lines[+qi.dataset.qty]; if (!l) return;
+      const n = parseFloat(qi.value);
+      if (!(n > 0)) return;
+      l.qty = n;
+      const a = document.getElementById('la-' + qi.dataset.qty);
+      if (a) a.textContent = `${cur} ${money(l.price * l.qty)}`;
+      recalc();
+    });
+    linesBox.addEventListener('change', e => {
+      const qi = e.target.closest('[data-qty]'); if (!qi) return;
+      const i = +qi.dataset.qty, l = lines[i]; if (!l) return;
+      const n = parseFloat(qi.value);
+      const p = products.find(x => x.id === l.productId);
+      if (!(n > 0)) { lines.splice(i, 1); renderLines(); return; }
+      if (isRet && p && n > capOf(p)) { toast('More than was sold on that invoice'); l.qty = Math.max(1, capOf(p)); renderLines(); return; }
+      l.qty = n;
+      if (!isRet && !isEst && !isPur && p && n > (p.stock || 0)) toast((p.stock || 0) <= 0 ? (p.name + ' is out of stock') : (p.name + ' — only ' + p.stock + ' in stock'), 2500);
+      renderLines();
     });
     linesBox.addEventListener('input', e => {
       const r = e.target.closest('[data-rate]'); if (!r) return;
@@ -2291,13 +2316,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (creditUsed > 0.001 && credCust) consumeCredit(credCust, creditUsed, inv.number);
       window._docSaved = true;
       persist();
-      if (isRet) { toast('Return saved. Stock added back.'); setView('invoices'); openInvoiceDetail(inv); return; }
-      if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices'); openInvoiceDetail(inv); return; }
+      if (isRet) { toast('Return saved. Stock added back.'); setView('invoices', { replace: true }); openInvoiceDetail(inv); return; }
+      if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices', { replace: true }); openInvoiceDetail(inv); return; }
       if (from && (from.challanId || from.gatepassId)) { try { window.BillauraExt && BillauraExt.onFromInvoiced && BillauraExt.onFromInvoiced(from, inv); } catch (e) {} }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
-      if (window._newAfterSave) { window._newAfterSave = false; window._shareAfterSave = false; setView('invoices'); setView('create-invoice'); return; }
-      setView('invoices');
+      if (window._newAfterSave) { window._newAfterSave = false; window._shareAfterSave = false; setView('create-invoice', { replace: true }); return; }
+      setView('invoices', { replace: true });
       if (window._shareAfterSave) { window._shareAfterSave = false; openShareSheet(inv); }
       else if (settings.enableInvoicePreview !== false) { window._tvTab = 'preview'; openInvoiceDetail(inv); }
     });
@@ -6333,7 +6358,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         persist();
         toast('Business profile saved');
         pushSettingsNow().then(r => { if (r === true) toast('Profile synced to your cloud account'); else if (r) toast('Saved on this phone, but cloud sync failed: ' + r, 7000); });
-        setView('more');
+        goBackOrHome();
         break;
       }
       case 'set-invoice-theme': {
@@ -7556,6 +7581,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     if (viewStack.length) viewStack.pop();
     setView(v, { _pop: true, keepHistory: true });
   });
+  // Go to the page we came from (never push a fresh copy of an old page onto the history)
+  function goBackOrHome() {
+    if (history.state && history.state.n > 0) { history.back(); return; }
+    if (viewStack && viewStack.length) { setView(viewStack.pop(), { keepHistory: true }); return; }
+    setView('home', { replace: true });
+  }
   $('#backBtn').addEventListener('click', () => {
     if (history.state && history.state.n > 0) { history.back(); return; }
     if (viewStack && viewStack.length) {
@@ -7564,7 +7595,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     } else if (previousView && previousView !== currentView) {
       setView(previousView, { keepHistory: true });
     } else {
-      setView('more', { keepHistory: true });
+      setView('home', { keepHistory: true });
     }
   });
 

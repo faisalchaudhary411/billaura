@@ -90,10 +90,10 @@
     ED.q = ''; C().render(); C().toast('+1 ' + p.name);
   };
   E.inputs['ed-q'] = el => {
-    const q = el.value.trim().toLowerCase(), r = document.getElementById('edRes'); if (!r) return; if (!q) { r.innerHTML = ''; return; }
-    const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, 8);
+    const q = el.value.trim().toLowerCase(), r = document.getElementById('edRes'); if (!r) return;
+    const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, q ? 12 : 40);
     r.innerHTML = '<div class="ip-res">' + hits.map(x => `<div class="ip-hit" data-action="ed-pick" data-id="${h(x.id)}"><div><b>${h(x.name)}</b><small>Stock ${x.stock != null ? x.stock : '-'} · ${cur()} ${m(ED.kind === 'pur' ? (x.cost || 0) : (x.price || 0))}</small></div><span>+</span></div>`).join('')
-      + `<div class="ip-hit new" data-action="ed-add" data-k="custom" data-name="${h(el.value.trim())}"><div><b>Add “${h(el.value.trim())}” as a custom line</b><small>Not in your item list</small></div><span>+</span></div></div>`;
+      + (q ? `<div class="ip-hit new" data-action="ed-add" data-k="custom" data-name="${h(el.value.trim())}"><div><b>Add “${h(el.value.trim())}” as a custom line</b><small>Not in your item list</small></div><span>+</span></div>` : '') + '</div>';
   };
   A['ed-pick'] = t => { const p = C().products.find(x => x.id === t.dataset.id); if (p && ED) addProd(p); };
   A['ed-scan'] = () => C().startScanner(code => {

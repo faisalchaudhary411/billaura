@@ -25,10 +25,10 @@
       clear(); redraw(); toast('+1 ' + pr.name);
     };
     E.inputs[p + '-iq'] = inp => {
-      const q = inp.value.trim().toLowerCase(), r = el('Res'); if (!r) return; if (!q) { r.innerHTML = ''; return; }
-      const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, 8);
+      const q = inp.value.trim().toLowerCase(), r = el('Res'); if (!r) return;
+      const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, q ? 12 : 40);
       r.innerHTML = `<div class="ip-res">${hits.map(x => `<div class="ip-hit" data-action="${p}-add" data-id="${x.id}"><div><b>${h(x.name)}</b><small>${x.stock != null ? 'Stock ' + qtxt(x.stock) + (x.unit ? ' ' + h(x.unit) : '') : ''}</small></div><span>＋</span></div>`).join('')}
-        <div class="ip-hit new" data-action="${p}-addnew" data-name="${h(inp.value.trim())}"><div><b>Add “${h(inp.value.trim())}” as a new item</b><small>Not in your item list</small></div><span>＋</span></div></div>`;
+        ${q ? `<div class="ip-hit new" data-action="${p}-addnew" data-name="${h(inp.value.trim())}"><div><b>Add “${h(inp.value.trim())}” as a new item</b><small>Not in your item list</small></div><span>＋</span></div>` : ''}</div>`;
     };
     A[p + '-add'] = t => { const pr = C().products.find(x => x.id === t.dataset.id); if (pr) addProduct(pr); };
     A[p + '-scan'] = () => C().startScanner(code => {
@@ -71,4 +71,10 @@
         <div id="${p}Res"></div><button type="button" class="btn btn-secondary btn-block ip-new" data-action="${p}-addnew" data-name="">＋ Add item not in my list</button><div id="${p}Lines">${rowsHTML()}</div></div>`
     };
   };
+
+  // Tapping an item search box shows the item list straight away (like the invoice "Add Items" sheet); it hides again when left empty
+  const PICK = /^(?:[a-z]+-iq|ed-q|pp-q|trf-q|po-q)$/;
+  const resOf = n => { const id = n.id || ''; return id ? document.getElementById(id.replace(/I?Q$/, '') + 'Res') : null; };
+  document.addEventListener('focusin', ev => { const n = ev.target; if (n && n.dataset && PICK.test(n.dataset.in || '') && !n.value && E.inputs[n.dataset.in]) E.inputs[n.dataset.in](n, ev); });
+  document.addEventListener('focusout', ev => { const n = ev.target; if (n && n.dataset && PICK.test(n.dataset.in || '')) setTimeout(() => { if (!n.value && document.activeElement !== n) { const r = resOf(n); if (r) r.innerHTML = ''; } }, 250); });
 })();
