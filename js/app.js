@@ -2348,12 +2348,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           </div>
         </div>`;
     }
-    const SHOW = 60;   // thousands of rows made this sheet slow on phones: show the first 60, search finds the rest
+    let SHOW = 60;   // thousands of rows at once made this sheet slow on phones: show 60 and add 60 more each time the list is scrolled to its end
     function rows(q) {
       q = (q || '').trim().toLowerCase();
       const list = products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q));
       if (!list.length) return '<div class="doc-empty">No products found</div>';
-      return list.slice(0, SHOW).map(rowHtml).join('') + (list.length > SHOW ? `<div class="doc-empty">${list.length - SHOW} more items - type in the search box to find them</div>` : '');
+      return list.slice(0, SHOW).map(rowHtml).join('') + (list.length > SHOW ? `<div class="doc-empty">${list.length - SHOW} more - keep scrolling</div>` : '');
     }
     $('#modalRoot').innerHTML = `
       <div class="modal-overlay" id="pickOverlay">
@@ -2374,7 +2374,11 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         </div>
       </div>`;
     const list = document.getElementById('pickList'), s = document.getElementById('pickSearch');
-    let _pt; s.addEventListener('input', () => { clearTimeout(_pt); _pt = setTimeout(() => { list.innerHTML = rows(s.value); }, 120); });
+    let _pt; s.addEventListener('input', () => { clearTimeout(_pt); _pt = setTimeout(() => { SHOW = 60; list.innerHTML = rows(s.value); list.scrollTop = 0; }, 120); });
+    [list, list.closest('.modal-sheet')].forEach(sc => sc && sc.addEventListener('scroll', () => {
+      if (sc.scrollTop + sc.clientHeight < sc.scrollHeight - 120 || !list.querySelector('.doc-empty:last-child')) return;
+      const t = sc.scrollTop; SHOW += 60; list.innerHTML = rows(s.value); sc.scrollTop = t;
+    }, { passive: true }));
     const cT = document.getElementById('customToggle'), cF = document.getElementById('customForm');
     if (cT && cF) {
       cT.addEventListener('click', () => { cF.style.display = cF.style.display === 'none' ? '' : 'none'; });

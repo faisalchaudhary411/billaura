@@ -6,6 +6,8 @@
   const C = () => window.BillauraCore, A = E.actions;
   const h = s => C().escapeHtml(s), r2 = n => C().round2(n), toast = t => C().toast(t), cur = () => C().settings.currency || 'Rs';
   const qtxt = n => String(r2(Number(n) || 0));
+  // how many search results an item box shows: 40 at first, 40 more each time the list is scrolled to its end (the whole catalogue is reachable)
+  E.pickLim = el => (el && el._lim) || 40;
   E.itemPicker = function (cfg) {
     const p = cfg.p, D = () => cfg.doc(), el = id => document.getElementById(p + id);
     const rowsHTML = () => {
@@ -26,7 +28,7 @@
     };
     E.inputs[p + '-iq'] = inp => {
       const q = inp.value.trim().toLowerCase(), r = el('Res'); if (!r) return;
-      const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, q ? 12 : 40);
+      const hits = C().products.filter(x => x.name.toLowerCase().includes(q) || (x.barcode || '').toLowerCase() === q || (x.category || '').toLowerCase().includes(q)).slice(0, E.pickLim(inp));
       r.innerHTML = `<div class="ip-res">${hits.map(x => `<div class="ip-hit" data-action="${p}-add" data-id="${x.id}"><div><b>${h(x.name)}</b><small>${x.stock != null ? 'Stock ' + qtxt(x.stock) + (x.unit ? ' ' + h(x.unit) : '') : ''}</small></div><span>＋</span></div>`).join('')}
         ${q ? `<div class="ip-hit new" data-action="${p}-addnew" data-name="${h(inp.value.trim())}"><div><b>Add “${h(inp.value.trim())}” as a new item</b><small>Not in your item list</small></div><span>＋</span></div>` : ''}</div>`;
     };
@@ -75,6 +77,17 @@
   // Tapping an item search box shows the item list straight away (like the invoice "Add Items" sheet); it hides again when left empty
   const PICK = /^(?:[a-z]+-iq|ed-q|pp-q|trf-q|po-q)$/;
   const resOf = n => { const id = n.id || ''; return id ? document.getElementById(id.replace(/I?Q$/, '') + 'Res') : null; };
+  const boxOf = c => [...document.querySelectorAll('[data-in]')].find(n => PICK.test(n.dataset.in || '') && resOf(n) && resOf(n).contains(c));
+  document.addEventListener('input', ev => { const n = ev.target; if (n && n.dataset && PICK.test(n.dataset.in || '')) n._lim = 0; }, true);
+  document.addEventListener('scroll', ev => {
+    const c = ev.target; if (!c || !c.matches || !c.matches('.ip-res, #trRes, #poRes')) return;
+    if (c.scrollTop + c.clientHeight < c.scrollHeight - 80) return;
+    const n = boxOf(c); if (!n || !E.inputs[n.dataset.in]) return;
+    const had = c.querySelectorAll('[data-id]').length; if (had < (n._lim || 40)) return;   // everything is already shown
+    n._lim = (n._lim || 40) + 40; const top = c.scrollTop;
+    E.inputs[n.dataset.in](n);
+    const c2 = resOf(n) && (resOf(n).querySelector('.ip-res') || resOf(n)); if (c2) c2.scrollTop = top;
+  }, true);
   document.addEventListener('focusin', ev => { const n = ev.target; if (n && n.dataset && PICK.test(n.dataset.in || '') && !n.value && E.inputs[n.dataset.in]) E.inputs[n.dataset.in](n, ev); });
   document.addEventListener('focusout', ev => { const n = ev.target; if (n && n.dataset && PICK.test(n.dataset.in || '')) setTimeout(() => { if (!n.value && document.activeElement !== n) { const r = resOf(n); if (r) r.innerHTML = ''; } }, 250); });
 })();

@@ -26,7 +26,7 @@
   };
   E.inputs['pp-q'] = el => {
     const q = el.value.trim().toLowerCase(), r = document.getElementById('ppRes'); if (!r) return;
-    r.innerHTML = `<div class="ip-res">${C().products.filter(p => p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q).slice(0, q ? 12 : 40).map(p => `<div class="ip-hit" data-action="pp-add" data-id="${p.id}"><div><b>${h(p.name)}</b><small>Normal price ${h(m(p.price))}</small></div><span>＋</span></div>`).join('') || '<div class="ip-hit"><div><small>No matching item</small></div></div>'}</div>`;
+    r.innerHTML = `<div class="ip-res">${C().products.filter(p => p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q).slice(0, E.pickLim(el)).map(p => `<div class="ip-hit" data-action="pp-add" data-id="${p.id}"><div><b>${h(p.name)}</b><small>Normal price ${h(m(p.price))}</small></div><span>＋</span></div>`).join('') || '<div class="ip-hit"><div><small>No matching item</small></div></div>'}</div>`;
   };
   A['pp-add'] = t => { const p = C().products.find(x => x.id === t.dataset.id); if (!p || !CU) return; if (prices()[p.id] == null) prices()[p.id] = Number(p.price) || 0; C().persist(); const q = document.getElementById('ppQ'); if (q) q.value = ''; const r = document.getElementById('ppRes'); if (r) r.innerHTML = ''; redraw(); };
   E.inputs['pp-val'] = el => { if (!CU) return; const v = parseFloat(el.value); prices()[el.dataset.id] = isFinite(v) && v >= 0 ? v : 0; C().persist(); };
