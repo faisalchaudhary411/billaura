@@ -42,8 +42,19 @@
       c.customers.forEach(x => { const b = c.customerBalance(x.id, x.name, x.phone); get += b.due || 0; pay += b.credit || 0; });
       c.suppliers.forEach(x => { pay += supBal(x); });
       const head = '';
-      return head + (ps.length ? ps.map(p => { let amt = 0, get1 = true; if (p.t === 'c') { const b = c.customerBalance(p.x.id, p.x.name, p.x.phone); amt = b.due || b.credit; get1 = b.due > 0 || !b.credit; } else { amt = supBal(p.x); get1 = false; }
-        return `<div class="tr-row" data-action="${p.t === 'c' ? 'view-customer' : 'view-supplier'}" data-id="${h(p.x.id)}"><div class="tr-av">${h(c.initials ? c.initials(p.x.name) : p.x.name.slice(0, 1))}</div><div class="tr-grow"><b>${h(p.x.name)}</b><small>${p.t === 'c' ? 'Customer' : 'Supplier'}${p.x.phone ? ' · ' + h(p.x.phone) : ''}</small></div><span style="font-weight:700;color:${amt ? (get1 ? '#13B97A' : '#EF1A3C') : '#8F95A8'}">${amt ? cur() + ' ' + m(amt) : '—'}</span></div>`; }).join('') : '<div class="art-empty"><div>No parties yet.</div></div>');
+      // walk-in (no party) sales that are not paid in full still count in "You'll Get": show them as one row so the list adds up
+      let wDue = 0, wLast = '';
+      c.invoices.forEach(i => { const g = c.docSign(i); if (!g) return; if (i.customerId || (i.customerName && i.customerName !== 'Walk-in Customer')) return; wDue += g * Math.max(0, (i.total || 0) - (i.paidAmount || 0)); const d = String(i.date || '').slice(0, 10); if (d > wLast) wLast = d; });
+      const walk = wLast && wDue > 0.5 && (!q || 'walk-in customer'.includes(q)) ? `<div class="tr-row" data-action="tr-walkin"><div class="tr-av">W</div><div class="tr-grow"><b>Walk-in Customer</b><small>${h(c.formatDate(wLast))}</small></div><div class="tr-amt"><b style="color:#13B97A">${cur()} ${m(wDue)}</b><small style="color:#13B97A">You'll Get</small></div></div>` : '';
+      const rows = ps.map(p => {
+        let amt = 0, get1 = true, last = '';
+        if (p.t === 'c') { const b = c.customerBalance(p.x.id, p.x.name, p.x.phone); amt = b.due || b.credit; get1 = b.due > 0 || !b.credit; try { c.custDocs(p.x).forEach(i => { const d = String(i.date || '').slice(0, 10); if (d > last) last = d; }); } catch (e) {} }
+        else { amt = supBal(p.x); get1 = false; }
+        const col = amt ? (get1 ? '#13B97A' : '#EF1A3C') : '#8F95A8';
+        const sub = p.t === 'c' ? (last ? c.formatDate(last) : 'Customer') : 'Supplier';
+        return `<div class="tr-row" data-action="${p.t === 'c' ? 'view-customer' : 'view-supplier'}" data-id="${h(p.x.id)}"><div class="tr-av">${h(c.initials ? c.initials(p.x.name) : p.x.name.slice(0, 1))}</div><div class="tr-grow"><b>${h(p.x.name)}</b><small>${h(sub)}${p.x.phone ? ' · ' + h(p.x.phone) : ''}</small></div><div class="tr-amt"><b style="color:${col}">${cur()} ${m(amt)}</b>${amt ? `<small style="color:${col}">${get1 ? "You'll Get" : "You'll Give"}</small>` : ''}</div></div>`;
+      }).join('');
+      return head + (walk || rows ? walk + rows : '<div class="art-empty"><div>No parties yet.</div></div>');
     }
     if (TAB === 'items') {
       const ps = c.products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
@@ -139,6 +150,7 @@
   function closeDrawer() { const d = document.getElementById('trDrawer'); if (d) d.remove(); }
   A['tr-drawer'] = openDrawer; A['tr-close'] = closeDrawer;
   A['tr-grp'] = t => { const el = document.getElementById('trg-' + t.dataset.g); if (el) { el.hidden = !el.hidden; t.classList.toggle('open', !el.hidden); } };
+  A['tr-walkin'] = () => { TAB = 'txn'; Q = 'Walk-in'; C().render(); };
   A['tr-parties'] = () => { TAB = 'party'; Q = ''; C().setView('home', { replace: true }); };
   A['tr-items'] = () => { TAB = 'items'; Q = ''; C().setView('home', { replace: true }); };
   A['tr-nt'] = t => { const a = document.getElementById('trNt'), b = document.getElementById('trNt2'); if (!a || !b) return; const app = t.dataset.v === 'app'; a.hidden = !app; b.hidden = app; document.querySelectorAll('.tr-pills button').forEach(x => x.classList.toggle('on', x === t)); };

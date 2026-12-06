@@ -383,3 +383,5 @@ html.tr-on .brk-bar { bottom: var(--safe-bottom, 0px); }
 .tr-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 12px 8px; scrollbar-width: none; }
 .tr-chips::-webkit-scrollbar { display: none; }
 .tr-chip { flex: none; border: 1px solid var(--tr-bs,#DCEBFE); background: #fff; color: var(--tr-b,#0A6FE0); font: inherit; font-size: .85rem; font-weight: 600; padding: 7px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+
+.tr-amt { text-align: right; flex: none; } .tr-amt b { display: block; font-weight: 700; } .tr-amt small { font-size: .74rem; }
