@@ -305,7 +305,7 @@
     products.forEach(p => {
       p.name = String(p.name || 'Unnamed');
       p.price = Number(p.price) || 0; p.cost = Number(p.cost) || 0;
-      p.stock = Math.round(Number(p.stock) || 0);
+      p.stock = Math.round((Number(p.stock) || 0) * 1000) / 1000;
       p.updatedAt = p.updatedAt || p.createdAt || nowIso;
     });
     customers.forEach(c => { c.name = String(c.name || 'Unnamed'); c.updatedAt = c.updatedAt || nowIso; });
@@ -2080,7 +2080,7 @@
       const i = +qi.dataset.qty, l = lines[i]; if (!l) return;
       const n = parseFloat(qi.value);
       const p = products.find(x => x.id === l.productId);
-      if (!(n > 0)) { lines.splice(i, 1); renderLines(); return; }
+      if (!(n > 0)) { renderLines(); return; }   // empty / 0 / invalid: keep the old quantity (use the red x to remove a line)
       if (isRet && p && n > capOf(p)) { toast('More than was sold on that invoice'); l.qty = Math.max(1, capOf(p)); renderLines(); return; }
       l.qty = n;
       if (!isRet && !isEst && !isPur && p && n > (p.stock || 0)) toast((p.stock || 0) <= 0 ? (p.name + ' is out of stock') : (p.name + ' — only ' + p.stock + ' in stock'), 2500);
@@ -2236,7 +2236,7 @@
         pitems.forEach(it => {
           const pr = products.find(x => x.id === it.productId);
           if (!pr) return;
-          pr.stock += it.qty; if (it.price > 0) pr.cost = it.price;
+          pr.stock = Math.round((pr.stock + it.qty)*1000)/1000; if (it.price > 0) pr.cost = it.price;
           try { window.BillauraExt && BillauraExt.onStock && BillauraExt.onStock(pr, it.qty, 'purchase'); } catch (e) {}
           stockMovements.unshift({ id: uid(), productId: it.productId, productName: it.name, type: 'in', qty: it.qty, date: nowP, note: `Purchase ${pnum}` });
         });
@@ -2266,7 +2266,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (!isEst) items.forEach(it => {
         const p = products.find(x => x.id === it.productId);
         if (!p) return;
-        p.stock += (isRet ? it.qty : -it.qty);
+        p.stock = Math.round((p.stock + (isRet ? it.qty : -it.qty))*1000)/1000;
         try { window.BillauraExt && BillauraExt.onStock && BillauraExt.onStock(p, isRet ? it.qty : -it.qty, isRet ? 'return' : 'sale'); } catch (e) {}
         stockMovements.unshift({ id: uid(), productId: it.productId, productName: it.name, type: isRet ? 'in' : 'out', qty: it.qty, date: nowIso, note: `${isRet ? 'Return' : 'Invoice'} ${invNumber}` });
       });
@@ -5257,7 +5257,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             <button class="menu-item" data-action="bulk-restock-go"><div>Restock by category<span class="menu-sub">Add or set stock for a whole category</span></div></button>
             <button class="menu-item" data-action="bulk-price"><div>Change prices in bulk<span class="menu-sub">+/− by % or by ${escapeHtml(settings.currency)} amount</span></div></button>
             <button class="menu-item" data-action="bulk-export"><div>Export products (CSV)<span class="menu-sub">Opens in Excel / Google Sheets</span></div></button>
-            <button class="menu-item" data-action="bulk-import-pick"><div>Import products (CSV)<span class="menu-sub">Add new or update existing</span></div></button>
+            <button class="menu-item" data-action="bulk-import-pick"><div>Import products (CSV or Excel)<span class="menu-sub">Add new or update existing</span></div></button>
             <button class="menu-item" data-action="bulk-template"><div>Download blank CSV template</div></button>
             ${undo ? `<button class="menu-item" data-action="bulk-undo"><div>Undo last price change<span class="menu-sub">${escapeHtml(undo.label)} · ${formatDate(undo.at)}</span></div></button>` : ''}
           </div>
@@ -5268,7 +5268,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   function openImportPreview(text) {
     pendingImportText = text;
-    renderImportPreview(true);
+    renderImportPreview(false);
   }
   function renderImportPreview(updateStock) {
     const plan = planImport(pendingImportText, { updateStock });
@@ -6189,7 +6189,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const lists = { product: products, customer: customers, supplier: suppliers, expense: expenses, invoice: invoices };
     const L = lists[r.kind]; if (!L) return;
     if (r.kind === 'invoice') {
-      (r.obj.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock += (r.obj.docType === 'return' ? it.qty : -it.qty); });
+      (r.obj.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock = Math.round((p.stock + (r.obj.docType === 'return' ? it.qty : -it.qty))*1000)/1000; });
     }
     L.unshift(r.obj);
     save('sb_recycle_v1', t.filter(x => x.id !== id));
@@ -6827,7 +6827,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'delete-invoice': {
         const inv = invoices.find(x => x.id === id); if (!inv) break;
         if (!await askConfirm('Delete ' + docWord(inv).toLowerCase() + ' ' + inv.number + '? Stock will be adjusted and it goes to the Recycle Bin.')) break;
-        if (inv.docType !== 'estimate') (inv.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock += (inv.docType === 'return' ? -it.qty : it.qty); });
+        if (inv.docType !== 'estimate') (inv.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock = Math.round((p.stock + (inv.docType === 'return' ? -it.qty : it.qty))*1000)/1000; });
         trashPush('invoice', inv);
         invoices = invoices.filter(x => x.id !== inv.id);
         persist(); closeModal(); toast('Deleted — find it in Recycle Bin'); render();
@@ -7630,7 +7630,12 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const r = rMap.get(l.id);
       if (!r) { out.push(l); push.push(l); return; }  // not in cloud yet
       if (ts(l.updatedAt) > ts(r.updatedAt)) { out.push(l); push.push(l); }
-      else out.push(Object.assign({}, l, r));         // cloud copy is newer (or same)
+      else {
+        const m = Object.assign({}, l, r);             // cloud copy is newer (or same)
+        // the cloud stores whole-number stock: keep our decimal (49.5) when the cloud only has it rounded (50)
+        if (name === 'products' && Math.round(Number(l.stock) || 0) === Number(r.stock) && Number(l.stock) !== Number(r.stock)) m.stock = l.stock;
+        out.push(m);
+      }
     });
     remote.live.forEach(r => {
       if (!seen.has(r.id) && !myTombs[r.id]) out.push(r);   // new from another device
