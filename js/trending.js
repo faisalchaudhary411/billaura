@@ -82,7 +82,7 @@
 
   // ---------------- drawer ----------------
   const menuExtra = () => { // rows added by other modules (Counter Pack etc.)
-    try { const doc = new DOMParser().parseFromString((E.menuCard ? E.menuCard() : ''), 'text/html'); return [...doc.querySelectorAll('[data-view],[data-action]')].map(n => { const lab = (n.querySelector('.list-row-label') || n).textContent.trim().replace(/\s+/g, ' '); const a = n.dataset.view ? `data-view="${n.dataset.view}"` : `data-action="${n.dataset.action}"` + (n.dataset.kind ? ` data-kind="${n.dataset.kind}"` : ''); return lab ? [h(lab), a] : null; }).filter(Boolean); } catch (e) { return []; }
+    try { const doc = new DOMParser().parseFromString((E.menuCard ? E.menuCard() : ''), 'text/html'); return [...doc.querySelectorAll('[data-view],[data-action]')].filter(n => n.dataset.view !== 'about').map(n => { const lab = (n.querySelector('.list-row-label') || n).textContent.trim().replace(/\s+/g, ' '); const a = n.dataset.view ? `data-view="${n.dataset.view}"` : `data-action="${n.dataset.action}"` + (n.dataset.kind ? ` data-kind="${n.dataset.kind}"` : ''); return lab ? [h(lab), a] : null; }).filter(Boolean); } catch (e) { return []; }
   };
   const drawerRows = () => {
     const S = C().settings, g = (k, ic, label, subs) => { subs = subs.filter(Boolean); return subs.length ? `<div class="tr-dr-row" data-action="tr-grp" data-g="${k}">${ico(ic)}<span>${label}</span><svg class="tr-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div><div class="tr-dr-sub" id="trg-${k}" hidden>${subs.map(x => `<div class="tr-dr-subrow" ${x[1]}>${x[0]}</div>`).join('')}</div>` : ''; };
@@ -130,7 +130,8 @@
       g('grow', 'sync', 'Grow Your Business', [['Payment Reminders', 'data-view="reminders"'], ['Business Card &amp; Profile', 'data-view="business-profile"'], ['Share Catalog', 'data-view="online-store"'], ['Shopify Sync', 'data-action="open-shopify"']]),
       r('users', 'Account &amp; Data', 'data-view="account"'),
       r('lock', 'App Lock &amp; Staff PIN', 'data-view="app-lock"'),
-      r('crown', 'Billaura Plans', 'data-action="open-plans"')
+      r('crown', 'Billaura Plans', 'data-action="open-plans"'),
+      r('company', 'About &amp; Legal', 'data-view="about"')
     ].join('') + sep + (location.protocol === 'billaura:' ? '' : '<div class="tr-dr-row tr-dr-desk" data-action="desktop-info"><span class="tr-win">&#9635;</span><span>Get Desktop billing software</span></div>');
   };
   function verBlock() {
