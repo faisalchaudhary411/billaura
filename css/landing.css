@@ -87,7 +87,7 @@ summary{cursor:pointer;font-weight:700}details p{color:var(--mut);margin:8px 0 0
 .contact .cta{justify-content:center}.contact .btn.alt{box-shadow:0 4px 0 rgba(0,0,0,.35)}
 footer{padding:36px 0;color:var(--mut);font-size:14px}
 footer .w{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;border-top:1px solid var(--line);padding-top:26px}
-footer a{color:var(--mut);margin-right:16px}
+footer a{color:var(--mut);margin-right:16px}footer .w>div:last-child{display:flex;flex-wrap:wrap;gap:6px 0}
 /* legal pages */
 .legal{display:grid;gap:28px;max-width:1040px;margin:0 auto;padding:30px 18px 70px}
 @media(min-width:900px){.legal{grid-template-columns:240px 1fr}}
@@ -102,3 +102,5 @@ footer a{color:var(--mut);margin-right:16px}
 .sumbox b{font-family:Fraunces,Georgia,serif}.sumbox ul{margin:8px 0 0}
 .note{background:color-mix(in srgb,var(--gold) 20%,transparent);border:1px solid var(--gold);border-radius:12px;padding:12px 14px;font-size:14px}
 .tbl2{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}.tbl2 td,.tbl2 th{padding:9px 10px;border:1px solid var(--line);text-align:left;vertical-align:top}.tbl2 th{background:var(--sand)}
+
+.new{display:inline-block;font-size:11px;font-weight:800;background:var(--g);color:#fff;border-radius:6px;padding:1px 7px;vertical-align:middle;margin-left:8px;letter-spacing:.04em}.step .tag{align-self:flex-start;margin-bottom:10px}
