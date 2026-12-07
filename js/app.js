@@ -7582,6 +7582,15 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       toast('Press back again to exit', 2000);
       return;
     }
+    if (window.BillauraExt && BillauraExt.drawerPop) {
+      const dp = BillauraExt.drawerPop(st, currentView);
+      if (dp === 'handled') return;
+      if (dp === 'restore') {
+        closeModal();
+        if (st.v && st.v !== currentView) { if (viewStack.length) viewStack.pop(); setView(st.v, { _pop: true, keepHistory: true }); }
+        BillauraExt.drawerShow(st); return;
+      }
+    }
     const mr = document.getElementById('modalRoot');
     if (mr && mr.innerHTML.trim()) { closeModal(); try { history.pushState({ v: currentView, n: (st && st.n || 0) + 1 }, '', '#' + currentView); } catch (x) {} return; }
     const v = (st && st.v) || 'home';

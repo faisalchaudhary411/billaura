@@ -567,7 +567,7 @@
     const l = buyList().filter(x => (BY.sel[x.p.id] || 0) > 0); if (!l.length) return toast('Nothing selected');
     const g = {}; l.forEach(x => { const k = (x.sup && x.sup.name) || ''; (g[k] = g[k] || { sup: x.sup, lines: [] }).lines.push({ productId: x.p.id, name: x.p.name, qty: BY.sel[x.p.id], cost: Number(x.p.cost) || 0, received: 0 }); });
     Object.keys(g).forEach(k => arr('purchaseOrders').unshift({ id: C().uid(), number: nextPoNumber(), supplierId: (g[k].sup && g[k].sup.id) || null, supplierName: k, supplierPhone: (g[k].sup && g[k].sup.phone) || '', date: new Date().toISOString(), expected: '', status: 'open', note: 'From buy-today list', lines: g[k].lines }));
-    C().persist(); BY.sel = null; toast(Object.keys(g).length + ' purchase order(s) created'); go('po-list');
+    C().persist(); BY.sel = null; toast(Object.keys(g).length + ' purchase order(s) created'); C().setView('po-list', { replace: true });
   };
 
   // ======================= Purchase orders & GRN =======================
@@ -612,7 +612,7 @@
     const s = C().suppliers.find(x => x.name.toLowerCase() === PO.supplierName.trim().toLowerCase()); PO.supplierId = s ? s.id : null; PO.supplierName = s ? s.name : PO.supplierName.trim();
     if (PO.id) { const i = arr('purchaseOrders').findIndex(x => x.id === PO.id); if (i >= 0) S().purchaseOrders[i] = PO; }
     else { PO.id = C().uid(); PO.number = nextPoNumber(); PO.date = new Date().toISOString(); PO.status = 'open'; arr('purchaseOrders').unshift(PO); }
-    const saved = PO; PO = null; C().persist(); toast('Saved ' + saved.number); go('po-list'); setTimeout(() => A['po-open']({ dataset: { id: saved.id } }), 250);
+    const saved = PO; PO = null; C().persist(); toast('Saved ' + saved.number); C().setView('po-list', { replace: true }); setTimeout(() => A['po-open']({ dataset: { id: saved.id } }), 250);
   };
   const poText = p => `*Purchase Order ${p.number}*\n${S().businessName || ''}\n${C().formatDate(p.date)}${p.expected ? '\nNeeded by: ' + p.expected : ''}\n\n` + p.lines.map(l => `• ${l.name} × ${l.qty}${l.cost ? ' @ ' + m(l.cost) : ''}`).join('\n') + `\n\nTotal: ${cur()} ${m(poTotal(p))}${p.note ? '\n' + p.note : ''}`;
   A['po-open'] = t => {

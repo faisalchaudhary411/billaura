@@ -172,7 +172,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (GP.id) { const i = arr().findIndex(x => x.id === GP.id); if (i >= 0) arr()[i] = GP; }
     else { GP.id = C().uid(); GP.number = 'GP-' + (S().gpCounter || 1001); S().gpCounter = (S().gpCounter || 1001) + 1; GP.date = new Date().toISOString(); arr().unshift(GP); }
     const saved = GP; GP = null; try { E.audit && E.audit('gatepass', 'Gate pass ' + saved.number + ' for ' + saved.buyerName); } catch (e) {}
-    C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['gp-invoice']({ dataset: { id: saved.id } }); return; } H().go('gp-list'); setTimeout(() => A['gp-open']({ dataset: { id: saved.id } }), 250);
+    C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['gp-invoice']({ dataset: { id: saved.id } }); return; } C().setView('gp-list', { replace: true }); setTimeout(() => A['gp-open']({ dataset: { id: saved.id } }), 250);
   };
 
   // ---------- open / print / share ----------

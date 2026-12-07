@@ -137,19 +137,31 @@
     let u = null; try { u = C().updateInfo(); } catch (e) {}
     return `<div class="tr-dr-ver">${u ? `<button type="button" class="tr-dr-upd" data-action="note-cta" data-id="${h(u.id)}">${h(u.title)} &ndash; tap to download</button>` : ''}<div><b>Billaura</b> <span id="verLbl">${h(C().versionText())}</span></div><small>&copy; ${new Date().getFullYear()} Billaura. All rights reserved.</small></div>`;
   }
-  function openDrawer() {
-    closeDrawer();
+  // The drawer is a step in the back history: Home > Menu > Utilities > Verify my data; Back returns to the open menu (same group), Back again returns to the page below
+  let selfBack = false;
+  const removeDrawer = () => { const d = document.getElementById('trDrawer'); if (d) d.remove(); };
+  function openDrawer(opts) {
+    const restore = !!(opts && opts.restore === true);
+    removeDrawer();
+    if (!restore) { try { const st = history.state || {}, n0 = st.n || 0, v = st.v || 'home'; if (!st.drawer) history.pushState({ v, n: n0 + 1, drawer: 1 }, '', '#' + v); } catch (e) {} }
     const s = C().settings; let email = ''; try { const ss = window.HisablyCloud && HisablyCloud.getSession && HisablyCloud.getSession(); email = (ss && ss.user && ss.user.email) || ''; } catch (e) {}
     const d = document.createElement('div'); d.id = 'trDrawer'; d.className = 'tr-drawer';
     d.innerHTML = `<div class="tr-dr-bg" data-action="tr-close"></div><div class="tr-dr-panel"><div class="tr-dr-head"><div class="tr-dr-top"><div class="tr-dr-logo" ${C().isStaff() ? '' : 'data-view="business-profile" title="Business details"'}>${s.logo ? `<img src="${h(s.logo)}" alt="">` : ico('store')}${C().isStaff() ? '' : '<i class="tr-dr-ed">&#9998;</i>'}</div>${C().isStaff() ? '' : '<button type="button" class="tr-dr-co" data-view="companies">My Companies</button>'}</div><b ${C().isStaff() ? '' : 'data-view="business-profile"'}>${h(s.businessName || 'My Business')}</b><span ${C().isStaff() ? '' : 'data-action="open-account"'}>${h(C().isStaff() ? (C().staffName() || email) : email)}</span></div>
       <div class="tr-dr-list">${drawerRows()}</div>${verBlock()}</div>`;
     try { C().ensureLatestTag(); } catch (e) {}
-    d.addEventListener('click', e => { const t = e.target.closest('[data-view],[data-action]'); if (t && t.dataset.action !== 'tr-grp' && t.dataset.action !== 'tr-close') setTimeout(closeDrawer, 0); });
+    d.addEventListener('click', e => { const t = e.target.closest('[data-view],[data-action]'); if (t && t.dataset.action !== 'tr-grp' && t.dataset.action !== 'tr-close') setTimeout(removeDrawer, 0); });
     document.getElementById('app').appendChild(d); requestAnimationFrame(() => d.classList.add('open'));
   }
-  function closeDrawer() { const d = document.getElementById('trDrawer'); if (d) d.remove(); }
-  A['tr-drawer'] = openDrawer; A['tr-close'] = closeDrawer;
-  A['tr-grp'] = t => { const el = document.getElementById('trg-' + t.dataset.g); if (el) { el.hidden = !el.hidden; t.classList.toggle('open', !el.hidden); } };
+  // closing the menu by tapping outside / the shade steps back over its history entry; opening a page from it keeps the entry (that is what Back returns to)
+  function closeDrawer() { if (!document.getElementById('trDrawer')) return; if (history.state && history.state.drawer) { selfBack = true; history.back(); setTimeout(() => { selfBack = false; removeDrawer(); }, 400); } else removeDrawer(); }
+  A['tr-drawer'] = () => openDrawer(); A['tr-close'] = closeDrawer;
+  A['tr-grp'] = t => { const el = document.getElementById('trg-' + t.dataset.g); if (el) { el.hidden = !el.hidden; t.classList.toggle('open', !el.hidden); try { if (history.state && history.state.drawer) history.replaceState(Object.assign({}, history.state, { g: el.hidden ? '' : t.dataset.g }), ''); } catch (e) {} } };
+  E.drawerPop = (st, cur) => {
+    if (selfBack) { selfBack = false; removeDrawer(); return 'handled'; }
+    if (st && st.drawer) return 'restore';
+    if (document.getElementById('trDrawer')) { removeDrawer(); if (!st || st.v === cur) return 'handled'; }
+  };
+  E.drawerShow = st => { openDrawer({ restore: true }); const g = st && st.g; if (g) { const el = document.getElementById('trg-' + g), row = document.querySelector('#trDrawer [data-action="tr-grp"][data-g="' + g + '"]'); if (el) { el.hidden = false; if (row) row.classList.add('open'); } } };
   A['tr-walkin'] = () => { TAB = 'txn'; Q = 'Walk-in'; C().render(); };
   A['tr-parties'] = () => { TAB = 'party'; Q = ''; C().setView('home', { replace: true }); };
   A['tr-items'] = () => { TAB = 'items'; Q = ''; C().setView('home', { replace: true }); };

@@ -113,7 +113,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (DC.id) { const i = arr().findIndex(x => x.id === DC.id); if (i >= 0) arr()[i] = DC; }
     else { DC.id = C().uid(); DC.number = 'DC-' + (S().dcCounter || 1001); S().dcCounter = (S().dcCounter || 1001) + 1; DC.date = new Date().toISOString(); DC.status = 'open'; arr().unshift(DC); }
     const saved = DC; DC = null; try { E.audit && E.audit('challan', 'Delivery challan ' + saved.number + ' for ' + saved.customerName); } catch (e) {}
-    C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['dc-convert']({ dataset: { id: saved.id } }); return; } H().go('dc-list'); setTimeout(() => A['dc-open']({ dataset: { id: saved.id } }), 250);
+    C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['dc-convert']({ dataset: { id: saved.id } }); return; } C().setView('dc-list', { replace: true }); setTimeout(() => A['dc-open']({ dataset: { id: saved.id } }), 250);
   };
 
   // ---------- open / print / convert ----------
