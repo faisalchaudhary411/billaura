@@ -22,9 +22,16 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.loadURL('billaura://app/index.html');
   // links to other sites (WhatsApp, store links, etc.) open in the normal browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, features }) => {
+    // web links opened from Billaura show in a small Billaura window (back = close it); everything else goes to the normal browser/apps
+    if (/billaura-viewer/.test(features || '') && /^https:/i.test(url)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 780, parent: win, autoHideMenuBar: true, title: 'Billaura', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } };
+    }
     if (/^https?:|^mailto:|^tel:|^whatsapp:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => {
+    child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('billaura://')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); }

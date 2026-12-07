@@ -6659,7 +6659,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'copy-store-link': { await republishStore(true).catch(() => {}); const u = storeUrl(); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copied'), () => { askPrompt('Copy this link', u); }); break; }
       case 'open-store-page': {
         await republishStore(true).catch(() => {});
-        window.open(storeUrl(), '_blank');
+        if (window.BillauraExt && BillauraExt.openLink) BillauraExt.openLink(storeUrl()); else window.open(storeUrl(), '_blank');
         break;
       }
       case 'share-store-link': {
@@ -7431,7 +7431,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         markNoticesRead([n.id]); closeModal();
         if (n.cta_action === 'open-plans') openPlansModal();
         else if (window.BillauraNotify && BillauraNotify.cta(n)) { /* handled */ }
-        else if (n.cta_url) window.open(n.cta_url, '_blank');
+        else if (n.cta_url) { if (window.BillauraExt && BillauraExt.openLink) BillauraExt.openLink(n.cta_url); else window.open(n.cta_url, '_blank'); }
         break;
       }
       case 'cloud-sync': doCloudSync(); break;
