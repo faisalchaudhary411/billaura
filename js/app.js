@@ -7947,7 +7947,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     boot.dataset.hiding = '1';
     // keep the splash visible for a moment so the Billaura name registers, then fade it out
     const inApp = (window.matchMedia && window.matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches) || navigator.standalone === true || !!window.Capacitor;
-    const wait = document.documentElement.classList.contains('cap-app') ? Math.max(0, 1300 - (performance.now() || 0)) : Math.max(0, (inApp ? 1300 : 1500) - (performance.now() || 0));   // browser tab: let the animated splash play once; installed app: phone already showed its own
+    const wait = document.documentElement.classList.contains('cap-app') ? 0 : Math.max(0, (inApp ? 1300 : 1500) - (performance.now() || 0));   // browser tab: let the animated splash play once; installed app: phone already showed its own
     setTimeout(() => { boot.classList.add('out'); setTimeout(() => { boot.hidden = true; }, 220); }, wait);
   }
   function showAuth(mode, msg, kind) {

@@ -21,10 +21,11 @@ l.replace('landing')}catch(e){}})();</script>
   <script>if(navigator.standalone||window.Capacitor){document.documentElement.className+=" ios-app native-shell"}</script>
   <script>if(window.Capacitor)document.documentElement.className+=" cap-app"</script>
   <style>html.cap-app,html.cap-app body{background:#E8173C}
-/* Android app: the system splash (flat red + logo) hands over to this screen, so keep the logo exactly where the system draws it (centre, 128px) and fade the name, tagline and loader in underneath */
+/* Android app: the system splash (flat red + logo) hands over to this screen, so keep the logo exactly where the system draws it (centre, 128px) and just add the name, tagline and loader underneath - same flat red, no extra animation, so it reads as ONE splash */
 html.cap-app #bootScreen{background:#E8173C}
 html.cap-app #bootScreen .splash-in{position:static;padding:0}
-html.cap-app #bootScreen .sp-ring{display:none}
+html.cap-app #bootScreen .sp-ring,html.cap-app #bootScreen .sp-orb{display:none}
+html.cap-app #bootScreen .splash-name,html.cap-app #bootScreen .splash-tag{animation:none}
 html.cap-app #bootScreen .splash-logo{position:absolute;left:50%;top:50%;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:0;box-shadow:none;animation:none}
 html.cap-app #bootScreen .splash-name{position:absolute;left:0;right:0;top:calc(50% + 86px);margin:0;font-size:2rem}
 html.cap-app #bootScreen .splash-tag{position:absolute;left:0;right:0;top:calc(50% + 134px);margin:0;font-size:.8rem}
