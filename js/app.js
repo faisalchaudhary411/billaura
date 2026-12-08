@@ -465,12 +465,14 @@
     return t;
   }
 
-  function toast(msg, ms = 2500) {
+  function toast(msg, ms = 2500, opts) {
     msg = friendlyMsg(msg);
     const el = $('#toast');
     if (!el) return;
     clearTimeout(_toastTimer);
-    el.textContent = msg;
+    el.classList.toggle('has-ico', !!(opts && opts.icon));
+    if (opts && opts.icon) { el.textContent = ''; const im = document.createElement('img'); im.src = 'assets/icon-192.png'; im.alt = ''; im.className = 'toast-ico'; const sp = document.createElement('span'); sp.textContent = msg; el.append(im, sp); }
+    else el.textContent = msg;
     el.hidden = false;
     requestAnimationFrame(() => el.classList.add('show'));
     _toastTimer = setTimeout(() => {
@@ -7579,7 +7581,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       _lastGuardHit = Date.now();
       try { history.pushState({ v: 'home', n: 0 }, '', '#home'); } catch (x) {}
       if (currentView !== 'home') { viewStack = []; setView('home', { _pop: true, keepHistory: true }); }
-      toast('Press back again to exit', 2000);
+      toast('Press back again to exit', 2000, { icon: true });
       return;
     }
     if (window.BillauraExt && BillauraExt.drawerPop) {

@@ -884,3 +884,7 @@ button.sr-chip { border: 0; font: inherit; font-size: .82rem; cursor: pointer; }
 .sr-opt:first-child { color: #1f2937; }
 .sr-rd { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #6b7280; flex: none; position: relative; } .sr-rd.on { border-color: var(--primary, #0A6FE0); } .sr-rd.on::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--primary, #0A6FE0); }
 .sr-fbar { display: flex; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #e5e7eb; } .sr-fbar .btn { flex: 1; border-radius: 999px; }
+
+/* Press back again to exit: Billaura icon on the left of the message */
+.toast.has-ico{display:flex;align-items:center;gap:12px;padding:8px 22px 8px 8px;border-radius:999px;background:#3C3F46;font-size:1rem;white-space:nowrap}
+.toast-ico{width:34px;height:34px;border-radius:10px;flex:0 0 auto;display:block}

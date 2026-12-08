@@ -9,7 +9,7 @@
   var App = (C.Plugins && C.Plugins.App) || (C.registerPlugin && C.registerPlugin('App'));
   if (!App || !App.addListener) return;
   var last = 0;
-  function say(t) { try { if (window.BillauraCore && BillauraCore.toast) return BillauraCore.toast(t, 2000); } catch (e) {} }
+  function say(t) { try { if (window.BillauraCore && BillauraCore.toast) return BillauraCore.toast(t, 2000, { icon: true }); } catch (e) {} }
   function exitTwice() {
     var now = Date.now();
     if (now - last < 2000) { try { App.exitApp(); } catch (e) {} return; }
