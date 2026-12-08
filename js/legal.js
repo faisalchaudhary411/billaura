@@ -15,6 +15,8 @@
       <div class="menu-card" style="text-align:center;padding:18px 14px"><div class="menu-h" style="font-size:1.25rem;padding:0">Billaura</div>
         <div style="color:#6b7087;font-size:.85rem;margin-top:4px">Smart billing &amp; shop management · ${h(ver())}</div>
         <div style="color:#6b7087;font-size:.8rem;margin-top:6px">Made in Pakistan by Faisal Chaudhary</div></div>
+      <div class="menu-card"><div class="menu-h">App version</div>
+        ${row('sync', 'Check for updates', 'Installed: ' + h(ver()), 'data-action="lg-update" id="lgUpd"')}</div>
       <div class="menu-card"><div class="menu-h">Contact us</div>
         ${REAL_WA ? row('whatsapp', 'WhatsApp', 'Fastest way to get help', 'data-action="lg-wa"') : ''}
         ${SITE.email ? row('share', 'Email', h(SITE.email), 'data-action="lg-mail"') : ''}
@@ -32,6 +34,26 @@
           <li>The Free plan has no time limit. Pro is paid by manual transfer; nothing renews automatically.</li></ul></div>`
   };
   E.actions['lg-open'] = t => open(BASE + t.dataset.p);   // clean links: .../privacy, .../terms#refunds
+  // asks GitHub for the newest published release and says plainly what it found (this also shows when a release was never published)
+  let apkReady = false;
+  E.actions['lg-update'] = async () => {
+    if (apkReady) return E.openLink('https://github.com/' + (SITE.repo || 'faisalchaudhary411/billaura') + '/releases/latest/download/Billaura.apk');
+    const sub = document.querySelector('#lgUpd .list-row-sub'); const say = t => { if (sub) sub.textContent = t; };
+    say('Checking...');
+    try {
+      const r = await fetch('https://api.github.com/repos/' + (SITE.repo || 'faisalchaudhary411/billaura') + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (r.status === 404) return say('Installed: ' + ver() + ' - no release is published yet');
+      if (!r.ok) return say('Installed: ' + ver() + ' - could not check (error ' + r.status + ')');
+      const rel = await r.json(), tag = String(rel.tag_name || '').replace(/^v/, ''), mine = String(window.BILLAURA_VERSION || '');
+      const num = v => String(v).split('.').map(x => parseInt(x, 10) || 0), a = num(tag), b = num(mine);
+      const newer = a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])));
+      const hasApk = (rel.assets || []).some(x => /\.apk$/i.test(x.name));
+      if (!/^\d/.test(mine)) return say('Latest release: ' + tag + (hasApk ? '' : ' (no APK attached yet)'));
+      if (newer && hasApk) { apkReady = true; return say('Update ' + tag + ' is available - tap to download'); }
+      if (newer) return say('Version ' + tag + ' was published but its APK is not ready yet');
+      say('You have the latest version (' + ver() + ')');
+    } catch (e) { say('Installed: ' + ver() + ' - could not reach GitHub (check your internet)'); }
+  };
   E.actions['lg-wa'] = () => window.open('https://wa.me/' + SITE.whatsapp + '?text=' + encodeURIComponent('Hi, I have a question about Billaura'), '_blank');
   E.actions['lg-mail'] = () => window.open('mailto:' + SITE.email, '_blank');
 
