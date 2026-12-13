@@ -64,7 +64,7 @@
     html() {
       const tiles = [];
       if (can('receive_payment')) tiles.push(tile('money', 'Dues &amp; payments', 'data-view="payment-reminders"'));
-      if (can('sales')) { tiles.push(tile('gp', 'Gate pass', 'data-view="gp-list"')); tiles.push(tile('dc', 'Challan', 'data-view="dc-list"')); }
+      if (can('sales')) { tiles.push(tile('gp', 'Gate pass', 'data-view="gp-list"')); tiles.push(tile('dc', 'Challan', 'data-view="dc-list"')); tiles.push(tile('box', 'Stock reg', 'data-view="sr-list"')); }
       if (can('purchases')) tiles.push(tile('box', 'Stock in', 'data-action="new-purchase"'));
       if (can('expenses')) tiles.push(tile('exp', 'Expense', 'data-action="add-expense"'));
       tiles.push(tile('ret', 'Return', 'data-view="returns"'));
@@ -84,8 +84,8 @@
     html() {
       const sec = (t, items) => `<div class="menu-card"><div class="menu-h">${t}</div>${items.filter(Boolean).join('')}</div>`;
       return `<div class="fade-in" style="padding:8px 0 24px">
-        ${sec('Sell', [row('sale', 'Sales &amp; bills', 'data-view="invoices"'), row('sale', 'Full invoice / quotation', 'data-view="create-invoice"'), row('users', 'Customers &amp; dues', 'data-view="customers"'), row('return', 'Return / Exchange', 'data-view="returns"'), row('print', 'Gate Pass', 'data-view="gp-list"'), row('docs', 'Delivery Challan', 'data-view="dc-list"'), row('store', 'Online store &amp; orders', 'data-view="online-store"')])}
-        ${sec('Stock', [row('box', 'Items', 'data-view="products"'), row('cart', 'Stock in (purchases)', 'data-view="purchases"'), row('box', 'Low stock', 'data-view="low-stock"'), row('box', 'Fix stock (damage, count)', 'data-view="stock-adjust"')])}
+        ${sec('Sell', [row('sale', 'Sales &amp; bills', 'data-view="invoices"'), row('sale', 'Full invoice / quotation', 'data-view="create-invoice"'), row('users', 'Customers &amp; dues', 'data-view="customers"'), row('return', 'Return / Exchange', 'data-view="returns"'), row('print', 'Gate Pass', 'data-view="gp-list"'), row('docs', 'Delivery Challan', 'data-view="dc-list"'), row('box', 'Stock Register', 'data-view="sr-list"'), row('store', 'Online store &amp; orders', 'data-view="online-store"')])}
+        ${sec('Stock', [row('box', 'Items', 'data-view="products"'), row('cart', 'Stock in (purchases)', 'data-view="purchases"'), row('box', 'Low stock', 'data-view="low-stock"'), row('box', 'Stock Register', 'data-view="sr-list"'), row('box', 'Fix stock (damage, count)', 'data-view="stock-adjust"')])}
         ${sec('Money', [row('wallet', 'Expenses', 'data-view="expenses"'), row('cash', 'Cash &amp; bank', 'data-view="cash-in-hand"'), row('report', 'Day book', 'data-view="daybook-detail"')])}
         ${sec('Reports', [row('report', 'Daily report', 'data-view="daily-report"'), row('report', 'Profit &amp; loss', 'data-view="profit-loss"'), row('report', 'All reports', 'data-view="reports"')])}
         ${sec('My shop', [row('company', 'Shop details &amp; bill', 'data-view="business-profile"'), row('print', 'Printer &amp; receipts', 'data-view="print-settings"'), row('sync', 'Backup &amp; restore', 'data-view="backup"'), row('sync', 'Account &amp; cloud', 'data-view="account"'), row('gear', 'Settings', 'data-view="settings"'), S().hideDay ? row('cash', 'Show Start / End day', 'data-action="ez-showday"') : ''])}
