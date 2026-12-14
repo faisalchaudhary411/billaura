@@ -130,18 +130,21 @@
   E.perms['tv-delete'] = null;
 
   // ---- generic in-app preview for other documents (delivery challan, gate pass, ...) ----
-  let PV = null;
-  E.previewDoc = function (cfg) { PV = cfg; C().closeModal(); C().setView('doc-preview'); };
+  let PV = null, pvZoom = 1;
+  const PV_LEVELS = [1, 1.5, 2, 2.5, 3, 4];
+  E.previewDoc = function (cfg) { PV = cfg; pvZoom = 1; C().closeModal(); C().setView('doc-preview'); };
   E.views['doc-preview'] = { title: 'Preview', perm: null, html() {
     if (!PV) return '<div class="art-empty" style="padding:30px">Nothing to preview.</div>';
-    return `<div class="fade-in tv-wrap"><div class="tv-pv" id="pvBox"></div><div class="tv-hint">Paper size &amp; printer: Settings &rarr; Print</div>
+    return `<div class="fade-in tv-wrap"><div class="pv-zoom"><button type="button" data-action="pv-zoom-out" aria-label="Zoom out">&minus;</button><span id="pvZ">${Math.round(pvZoom * 100)}%</span><button type="button" data-action="pv-zoom-in" aria-label="Zoom in">+</button><button type="button" data-action="pv-zoom-fit">Fit page</button></div><div class="tv-pv" id="pvBox"></div><div class="tv-hint">Zoom in to read small text, then drag to move around. Paper size &amp; printer: Settings &rarr; Print</div>
       <div class="save-bar tr-savebar tv-bar"><div></div>${PV.print ? '<button class="btn vs-savenew" style="display:flex" data-action="pv-print">Print</button>' : ''}<button class="btn btn-primary" data-action="pv-share">Share</button></div></div>`;
   } };
   const pvPaint = () => {
     const box = document.getElementById('pvBox'); if (!box || !PV) return;
     try {
-      const r = PV.build(), w = box.clientWidth - 24 || 330, k = Math.min(1, w / r.W);
-      box.innerHTML = `<div class="tv-paper" style="width:${r.W * k}px;height:${r.H * k}px"><iframe sandbox="allow-same-origin" style="width:${r.W}px;height:${r.H}px;transform:scale(${k});transform-origin:0 0;border:0;background:#fff" srcdoc="${r.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe></div>`;
+      const r = PV.build(), w = box.clientWidth - 24 || 330, k = Math.min(1, w / r.W) * pvZoom;
+      box.style.overflowX = pvZoom > 1 ? 'auto' : 'visible';
+      const zl = document.getElementById('pvZ'); if (zl) zl.textContent = Math.round(pvZoom * 100) + '%';
+      box.innerHTML = `<div class="tv-paper" style="width:${r.W * k}px;height:${r.H * k}px"><iframe sandbox="allow-same-origin" style="width:${r.W}px;height:${r.H}px;transform:scale(${k});transform-origin:0 0;border:0;background:#fff;pointer-events:none" srcdoc="${r.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe></div>`;
     } catch (e) { box.innerHTML = '<div class="art-empty">Could not build the preview.</div>'; console.error(e); }
   };
   const prevPV = E.afterRender;
@@ -152,6 +155,11 @@
     if (el.right) el.right.innerHTML = '';
     setTimeout(pvPaint, 30);
   };
+  const pvStep = d => { const i = Math.max(0, PV_LEVELS.indexOf(pvZoom)); pvZoom = PV_LEVELS[Math.min(PV_LEVELS.length - 1, Math.max(0, i + d))]; pvPaint(); };
+  A['pv-zoom-in'] = () => pvStep(1);
+  A['pv-zoom-out'] = () => pvStep(-1);
+  A['pv-zoom-fit'] = () => { pvZoom = 1; pvPaint(); };
+  E.perms['pv-zoom-in'] = null; E.perms['pv-zoom-out'] = null; E.perms['pv-zoom-fit'] = null;
   A['pv-print'] = () => { if (PV && PV.print) PV.print(); };
   A['pv-share'] = () => { if (PV && PV.share) PV.share(); };
   E.perms['pv-print'] = null; E.perms['pv-share'] = null;

@@ -64,64 +64,35 @@
   function ledger(productId) {
     const p = product(productId);
     if (!p) return { product: null, rows: [], current: 0 };
-    const cutoff = Date.now() - DAYS * 864e5;
+    // one register row per stock movement (never merged by day): Prev = balance before it, Bal = balance after it
     const raw = (C().stockMovements || [])
-      .filter(m => m && m.productId === productId)
-      .map(m => ({
-        id: m.id,
-        date: m.date || new Date().toISOString(),
-        type: moveType(m),
-        qty: Math.abs(Number(m.qty) || 0),
-        note: m.note || '',
-        location: m.location || locOf(p),
-        maker: m.maker || '',
-        innQty: m.innQty != null ? Number(m.innQty) : null,
-        outQty: m.outQty != null ? Number(m.outQty) : null
-      }))
-      .filter(m => {
-        const t = new Date(m.date).getTime();
-        return !isNaN(t) && t >= cutoff;
+      .map((m, idx) => ({ m, idx }))
+      .filter(x => x.m && x.m.productId === productId)
+      .map(({ m, idx }) => {
+        const both = m.innQty != null || m.outQty != null;   // older rows that held In and Out together
+        const inn = both ? (Number(m.innQty) || 0) : (moveType(m) === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
+        const out = both ? (Number(m.outQty) || 0) : (moveType(m) === 'out' ? Math.abs(Number(m.qty) || 0) : 0);
+        return {
+          idx, date: m.date || new Date().toISOString(), inn: r2(inn), out: r2(out),
+          note: m.note || '', location: m.location || locOf(p), maker: m.maker || ''
+        };
       })
-      .sort((a, b) => new Date(a.date) - new Date(b.date));
+      .filter(x => (x.inn || x.out) && !isNaN(new Date(x.date).getTime()))
+      // oldest first; the movements list is newest-first, so for equal times a higher index is older
+      .sort((a, b) => (new Date(a.date) - new Date(b.date)) || (b.idx - a.idx));
 
-    const byDay = new Map();
-    raw.forEach(m => {
-      const k = dayKey(m.date);
-      if (!byDay.has(k)) byDay.set(k, { date: m.date, inn: 0, out: 0, notes: [], locations: [], makers: [] });
-      const g = byDay.get(k);
-      if (m.innQty != null || m.outQty != null) {
-        g.inn += Number(m.innQty) || 0;
-        g.out += Number(m.outQty) || 0;
-      } else if (m.type === 'in') g.inn += m.qty;
-      else g.out += m.qty;
-      if (m.note) g.notes.push(m.note);
-      if (m.location) g.locations.push(m.location);
-      if (m.maker) g.makers.push(m.maker);
-      if (new Date(m.date) < new Date(g.date)) g.date = m.date;
-    });
-
-    const days = [...byDay.values()].sort((a, b) => new Date(a.date) - new Date(b.date));
     const current = r2(Number(p.stock) || 0);
+    const cutoff = Date.now() - DAYS * 864e5;
     let bal = current;
-    const withBal = [];
-    for (let i = days.length - 1; i >= 0; i--) {
-      const g = days[i];
-      const inn = r2(g.inn), out = r2(g.out);
+    const all = [];
+    for (let i = raw.length - 1; i >= 0; i--) {
+      const g = raw[i];
       const after = bal;
-      const before = r2(after - inn + out);
-      withBal.unshift({
-        date: g.date,
-        name: p.name,
-        prev: before,
-        inn,
-        out,
-        bal: after,
-        location: g.locations[g.locations.length - 1] || locOf(p),
-        note: [...new Set(g.notes)].slice(0, 2).join(' · '),
-        maker: g.makers[g.makers.length - 1] || ''
-      });
+      const before = r2(after - g.inn + g.out);
+      all.unshift({ date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker });
       bal = before;
     }
+    const withBal = all.filter(r => new Date(r.date).getTime() >= cutoff);
     return { product: p, rows: withBal, current };
   }
 
@@ -523,6 +494,12 @@ tr.e td{height:28px}
     C().setView('stk-item');
   };
 
+  // Reasons. 'go' reasons don't change stock here: they open a real invoice / purchase so money and stock stay in step.
+  const REASONS = {
+    out: [['go-sale', 'Sold to a customer (make invoice)'], ['Damaged / broken'], ['Used in shop'], ['Sample / gift'], ['Transferred out'], ['Correction (count mistake)'], ['Other']],
+    in: [['go-purchase', 'Bought from a supplier (make purchase)'], ['Customer return'], ['Transferred in'], ['Found / count correction'], ['Other']]
+  };
+  const isGo = v => v === 'go-sale' || v === 'go-purchase';
   function adjust(dir) {
     const p = product(PID);
     if (!p) return;
@@ -531,18 +508,42 @@ tr.e td{height:28px}
       <div class="form-group"><label class="form-label">Quantity</label>
         <input class="form-input" id="srQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">
       </div>
-      <div class="form-group"><label class="form-label">Location</label>
-        <input class="form-input" id="srAdjLoc" value="${h(locOf(p))}" autocomplete="off">
+      <div class="form-group"><label class="form-label">Reason</label>
+        <select class="form-input" id="srReason">
+          <option value="">Select reason…</option>
+          ${REASONS[dir].map(r => `<option value="${h(r[0])}">${h(r[1] || r[0])}</option>`).join('')}
+        </select>
       </div>
-      <div class="form-group"><label class="form-label">Note (optional)</label>
-        <input class="form-input" id="srNote" placeholder="Reason" autocomplete="off">
+      <div id="srGoHint" class="text-sm text-secondary" style="display:none;margin-bottom:10px"></div>
+      <div id="srAdjFields">
+        <div class="form-group"><label class="form-label">Location</label>
+          <input class="form-input" id="srAdjLoc" value="${h(locOf(p))}" autocomplete="off">
+        </div>
+        <div class="form-group"><label class="form-label">Note (optional)</label>
+          <input class="form-input" id="srNote" placeholder="Details" autocomplete="off">
+        </div>
+        <div class="form-group"><label class="form-label">Prepared by</label>
+          <input class="form-input" id="srMaker" value="${h(defMaker())}" autocomplete="off">
+        </div>
       </div>
-      <div class="form-group"><label class="form-label">Prepared by</label>
-        <input class="form-input" id="srMaker" value="${h(defMaker())}" autocomplete="off">
-      </div>
-      <button class="btn btn-primary btn-block" data-action="stk-save-adj" data-dir="${dir}">Save</button>
+      <button class="btn btn-primary btn-block" id="srAdjBtn" data-action="stk-save-adj" data-dir="${dir}">Save</button>
     </div>`);
-    setTimeout(() => { const e = document.getElementById('srQty'); if (e) e.focus(); }, 80);
+    setTimeout(() => {
+      const e = document.getElementById('srQty'); if (e) e.focus();
+      const sel = document.getElementById('srReason');
+      if (sel) sel.addEventListener('change', () => {
+        const go = isGo(sel.value);
+        const f = document.getElementById('srAdjFields'), hint = document.getElementById('srGoHint'), btn = document.getElementById('srAdjBtn');
+        if (f) f.style.display = go ? 'none' : '';
+        if (hint) {
+          hint.style.display = go ? '' : 'none';
+          hint.textContent = sel.value === 'go-sale'
+            ? 'Stock is not changed here. A new invoice opens with this item and quantity, and stock goes down when you save it, so your sales and profit stay correct. If you sell more than you have, the invoice asks you to confirm.'
+            : 'Stock is not changed here. A new purchase opens with this item and quantity, and stock goes up when you save it, so your supplier balance stays correct.';
+        }
+        if (btn) btn.textContent = sel.value === 'go-sale' ? 'Continue to invoice' : sel.value === 'go-purchase' ? 'Continue to purchase' : 'Save';
+      });
+    }, 80);
   }
   A['stk-in'] = () => adjust('in');
   A['stk-out'] = () => adjust('out');
@@ -553,8 +554,20 @@ tr.e td{height:28px}
     const dir = t.dataset.dir === 'in' ? 'in' : 'out';
     const qty = r2(parseFloat(val('srQty')));
     if (!(qty > 0)) return toast('Enter quantity greater than 0');
+    const reason = val('srReason') || '';
+    if (!reason) return toast('Select a reason');
+    if (isGo(reason)) {
+      // hand over to the normal screen: it records the money side and changes stock exactly once
+      const buy = reason === 'go-purchase';
+      const line = { productId: p.id, name: p.name, price: buy ? (Number(p.cost) || 0) : (Number(p.price) || 0), cost: Number(p.cost) || 0, qty };
+      C().closeModal();
+      C().setDocCtx({ type: buy ? 'purchase' : 'sale', posLines: [line] });
+      C().setView('create-invoice');
+      return;
+    }
     const loc = (val('srAdjLoc') || '').trim();
-    const note = (val('srNote') || '').trim() || (dir === 'in' ? 'Stock in' : 'Stock out');
+    const extra = (val('srNote') || '').trim();
+    const note = reason + (extra ? ' - ' + extra : '');
     const maker = (val('srMaker') || '').trim() || defMaker();
     const before = r2(Number(p.stock) || 0);
     if (dir === 'out' && qty > before) return toast('Only ' + qtyTxt(before) + (p.unit ? ' ' + p.unit : '') + ' in stock');
