@@ -1963,6 +1963,7 @@
       if (q('docTotals')) q('docTotals').style.display = has ? '' : 'none';
       if (q('docPay')) q('docPay').style.display = (has && !isEst) ? '' : 'none';
       if (q('tSub')) q('tSub').textContent = `${cur} ${money(c.sub)}`;
+      try { if (window.BillauraExt && BillauraExt.vySum) BillauraExt.vySum(c, money); } catch (e) {}
       if (q('tTotal')) q('tTotal').textContent = `${cur} ${money(c.total)}`;
       if (q('taxAmtRow')) { q('taxAmtRow').hidden = !(c.tax > 0); if (q('tTax')) q('tTax').textContent = `${st.incl ? '' : '+ '}${cur} ${money(c.tax)}`; if (q('taxAmtLbl')) q('taxAmtLbl').textContent = st.incl ? 'Tax amount (already in prices)' : 'Tax amount (added)'; }
       if (q('saveTotal')) q('saveTotal').textContent = `${cur} ${money(c.total)}`;
@@ -1988,7 +1989,9 @@
     function renderLines() {
       const box = document.getElementById('docLines');
       if (!box) return;
-      if (!lines.length) {
+      if (window.BillauraExt && BillauraExt.vyOn && BillauraExt.vyOn() && BillauraExt.vyLines) {
+        box.innerHTML = BillauraExt.vyLines(lines, { cur, isRet, isEst, isPur, products, money, round2, escapeHtml });
+      } else if (!lines.length) {
         box.innerHTML = `<div class="doc-empty">No items yet. Tap <b>+ Add Items</b> to pick products.</div>`;
       } else {
         box.innerHTML = `<div class="sf-bi"><b>Billed Items</b><span>${lines.length} item${lines.length > 1 ? 's' : ''} · Qty ${round2(lines.reduce((s, l) => s + (Number(l.qty) || 0), 0))}</span></div>` + lines.map((l, i) => {
@@ -2009,6 +2012,17 @@
       }
       recalc();
     }
+    function priceOf(p) {
+        let _price = isPur ? (p.cost || 0) : p.price;
+        let _pp = null;
+        if (!isPur && !isEst) { const pcid = (document.querySelector('[name="customerId"]') || {}).value; if (pcid && window.BillauraExt && BillauraExt.partyPrice) _pp = BillauraExt.partyPrice(pcid, p.id); }
+        if (_pp != null) _price = _pp; else
+        if (settings.enableLastSalePrice && !isPur && !isEst && can('discount')) {
+          const cid = (document.querySelector('[name="customerId"]') || {}).value;
+          if (cid) { const last = invoices.filter(i => i.customerId === cid && (i.docType || 'sale') === 'sale').sort((a, b) => new Date(b.date) - new Date(a.date)).map(i => (i.items || []).find(x => x.productId === p.id)).find(Boolean); if (last) _price = last.price; }
+        }
+        return _price;
+    }
     function addProduct(id, n) {
       const p = products.find(x => x.id === id);
       if (!p) return false;
@@ -2021,14 +2035,7 @@
         // allow, but flag
       }
       if (l) l.qty = next; else {
-        let _price = isPur ? (p.cost || 0) : p.price;
-        let _pp = null;
-        if (!isPur && !isEst) { const pcid = (document.querySelector('[name="customerId"]') || {}).value; if (pcid && window.BillauraExt && BillauraExt.partyPrice) _pp = BillauraExt.partyPrice(pcid, p.id); }
-        if (_pp != null) _price = _pp; else
-        if (settings.enableLastSalePrice && !isPur && !isEst && can('discount')) {
-          const cid = (document.querySelector('[name="customerId"]') || {}).value;
-          if (cid) { const last = invoices.filter(i => i.customerId === cid && (i.docType || 'sale') === 'sale').sort((a, b) => new Date(b.date) - new Date(a.date)).map(i => (i.items || []).find(x => x.productId === p.id)).find(Boolean); if (last) _price = last.price; }
-        }
+        const _price = priceOf(p);
         lines.push({ productId: p.id, name: p.name, price: _price, cost: p.cost || 0, qty: next });
       }
       if (!isRet && !isEst && !isPur && (p.stock || 0) < next) {
@@ -2144,7 +2151,9 @@
     { const mb = document.getElementById('modeBtn'); if (mb) mb.addEventListener('click', () => pickSheet({ title: 'Payment Type', options: PAY_MODES, selected: st.mode, onPick: v => { st.mode = v; document.getElementById('modeTxt').textContent = v; } })); }
 
     if (!can('discount')) ['discIn', 'taxIn', 'chIn', 'chLabel', 'roundIn'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
-    document.getElementById('addItemsBtn').addEventListener('click', () => openItemPicker(lines, addProduct, (isEst || isPur) ? (() => true) : isRet ? (ref ? (p => (refQty[p.id] || 0) > 0) : (() => true)) : null));
+    const _allowFn = (isEst || isPur) ? (() => true) : isRet ? (ref ? (p => (refQty[p.id] || 0) > 0) : (() => true)) : null;
+    window._vyCtx = { lines, products, addProduct, priceOf, renderLines, recalc, capOf, isRet, isEst, isPur, allow: _allowFn, cur, docType: docCtx.type };
+    document.getElementById('addItemsBtn').addEventListener('click', () => { if (window.BillauraExt && BillauraExt.vyOn && BillauraExt.vyOn() && BillauraExt.vyOpenAdd) BillauraExt.vyOpenAdd(window._vyCtx); else openItemPicker(lines, addProduct, _allowFn); });
     // prefill from the invoice being returned
     if (isRet && ref) {
       (ref.items || []).forEach(it => {
@@ -8698,7 +8707,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Init
   // ---------- Bridge for js/counter.js (counter pack: POS v2, shifts, returns, PO, counts, expiry, backups) ----------
   window.BillauraCore = {
-    versionText, enforceLimit, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
+    versionText, enforceLimit, customerBalance, supplierBalance, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
     get products() { return products; }, get customers() { return customers; }, get suppliers() { return suppliers; },
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },

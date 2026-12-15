@@ -366,7 +366,7 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
       if (p) doc.addPage([mmW, mmH], r.land ? 'landscape' : 'portrait');
       doc.addImage(sl.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
     }
-    { const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
+    { const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); if (o && o.__blob) return bl; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
   }
 
   // ===================== Business cards =====================

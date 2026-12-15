@@ -385,3 +385,102 @@ html.tr-on .brk-bar { bottom: var(--safe-bottom, 0px); }
 .tr-chip { flex: none; border: 1px solid var(--tr-bs,#DCEBFE); background: #fff; color: var(--tr-b,#0A6FE0); font: inherit; font-size: .85rem; font-weight: 600; padding: 7px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 
 .tr-amt { text-align: right; flex: none; } .tr-amt b { display: block; font-weight: 700; } .tr-amt small { font-size: .74rem; }
+
+/* ===== Vyapar-style invoice flow (js/vyflow.js) ===== */
+.vy-orig { display: none !important; }
+.vy-cust { position: relative; }
+.vy-pb { text-align: right; font-size: .78rem; color: #6B7287; margin: 2px 0 6px; }
+.vy-pb b.g, .vy-bal .g, .vy-pb b.r { font-weight: 700; } .vy-pb b.g, .vy-bal .g { color: #0E9F6E; } .vy-pb b.r, .vy-bal .r { color: #E0334F; }
+.vy-pb b { color: #E0643C; }
+.vy-cf { position: relative; }
+.vy-clr { position: absolute; right: 8px; top: 8px; width: 34px; height: 34px; border: 0; background: transparent; font-size: 1.5rem; color: #6B7287; }
+.vy-dd { background: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 8px; box-shadow: 0 6px 18px rgba(15,23,42,.14); margin: 4px 0 10px; max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.vy-dh { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 10px; border-bottom: 1px solid #E5E7EB; margin: 0 0 0; position: sticky; top: 0; background: #FAFAFA; z-index: 1; }
+.vy-dh b { font-size: .95rem; color: #1F2937; }
+.vy-link { border: 0; background: transparent; color: #0A6CD9; font-weight: 700; font-size: .92rem; padding: 4px 0; }
+.vy-dr { display: flex; align-items: center; gap: 10px; padding: 15px 16px; border-bottom: 1px solid #EEF0F3; }
+.vy-dr:last-child { border-bottom: 0; }
+.vy-dn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1F2937; }
+.vy-bal { display: inline-flex; align-items: center; gap: 4px; font-size: .88rem; color: #6B7287; }
+.vy-more { padding: 12px 16px; font-size: .82rem; color: #6B7287; text-align: center; }
+html.tr-on #docLines > div.vy-addrow, html.tr-on #docLines > div.vy-sum { background: transparent !important; border-radius: 0 !important; }
+.vy-addrow { display: flex; gap: 8px; margin: 10px 0 4px; }
+.vy-addmore { flex: 1; height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px solid #D5DAE1; border-radius: 8px; background: #fff; color: #0A6CD9; font-weight: 700; font-size: 1rem; }
+.vy-addmore small { color: #8A93A3; font-weight: 500; font-size: .95rem; }
+.vy-scan { width: 52px; height: 52px; border: 1.5px solid #D5DAE1; border-radius: 8px; background: #fff; color: #6B7287; display: flex; align-items: center; justify-content: center; }
+.vy-bi { margin-bottom: 8px; }
+.vy-it { background: #F2F2F2; border-radius: 6px; padding: 12px; margin-bottom: 8px; border: 1px solid #E3E5E8; }
+.vy-it1 { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.vy-it1 span { font-weight: 700; color: #1F2937; min-width: 0; overflow-wrap: anywhere; }
+.vy-it1 i { font-style: normal; font-weight: 600; font-size: .72rem; border: 1px solid #C9CED6; background: #fff; border-radius: 4px; padding: 1px 5px; margin-right: 6px; color: #4B5563; }
+.vy-it1 b { white-space: nowrap; }
+.vy-it2 { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: .86rem; color: #4B5563; }
+.vy-w { font-style: normal; font-size: .68rem; font-weight: 700; color: #E0334F; background: #FDE8EC; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+.vy-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: .85rem; color: #4B5563; padding: 6px 2px 4px; }
+.vy-sum span:nth-child(even) { text-align: right; }
+.vy-sum b { font-weight: 600; color: #1F2937; }
+/* Add Items to Sale screen */
+.vy-add { position: fixed; inset: 0; z-index: 250; background: #fff; display: flex; flex-direction: column; }
+.vy-ah { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid #E5E7EB; flex: none; }
+.vy-ah b { flex: 1; font-size: 1.1rem; color: #1F2937; }
+.vy-ab, .vy-ad { width: 40px; height: 40px; border: 0; background: transparent; color: #1F3A4D; display: flex; align-items: center; justify-content: center; }
+.vy-ad { color: #E0334F; }
+.vy-abody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 22px 16px 24px; }
+.vy-fld { position: relative; margin-bottom: 18px; min-width: 0; }
+.vy-fld label { position: absolute; top: -9px; left: 10px; background: #fff; padding: 0 5px; font-size: .76rem; color: #6B7287; z-index: 1; }
+.vy-fld:focus-within label { color: #0A6CD9; }
+.vy-fld input, .vy-unit { width: 100%; height: 52px; border: 1.5px solid #9AA3B2; border-radius: 8px; padding: 0 14px; font-size: 1.05rem; background: #fff; color: #111827; box-sizing: border-box; outline: none; }
+.vy-fld input:focus { border-color: #0A6CD9; border-width: 2px; }
+.vy-unit { display: flex; align-items: center; }
+.vy-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.vy-idd { margin-top: -10px; margin-bottom: 16px; }
+.vy-ir { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #EEF0F3; }
+.vy-in { flex: 1; min-width: 0; }
+.vy-iname { display: block; font-size: 1rem; color: #1F2937; overflow-wrap: anywhere; }
+.vy-is { display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: .82rem; color: #6B7287; }
+.vy-sep { width: 1px; height: 16px; background: #D5DAE1; }
+.vy-is b.neg { color: #E0334F; font-weight: 600; }
+.vy-card { margin: 8px -16px 0; padding: 0 16px; border-top: 8px solid #F2F2F2; }
+.vy-ch { font-weight: 700; padding: 16px 0 12px; border-bottom: 1px solid #E5E7EB; margin-bottom: 8px; color: #1F2937; }
+.vy-tr { display: flex; justify-content: space-between; padding: 8px 0; color: #6B7287; font-size: .95rem; }
+.vy-tr small { font-size: .78rem; color: #8A93A3; }
+.vy-gt { color: #1F2937; font-size: 1.02rem; padding-top: 14px; }
+.vy-af { display: flex; flex: none; border-top: 1px solid #E5E7EB; }
+.vy-af button { flex: 1; height: 58px; border: 0; background: #fff; font-size: 1rem; font-weight: 600; color: #6B7287; }
+.vy-af .vy-sv { background: var(--tr-red, #E8203C); color: #fff; }
+/* Preview screen */
+.vy-pv { padding-bottom: 170px; }
+.vy-pv-name { font-size: 1.45rem; font-weight: 800; color: #111827; padding: 14px 16px 8px; }
+.vy-sw { display: flex; gap: 12px; overflow-x: auto; padding: 4px 16px 10px; -webkit-overflow-scrolling: touch; }
+.vy-c { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; opacity: .5; box-shadow: 0 0 0 1px rgba(0,0,0,.08) inset; }
+.vy-c.on { opacity: 1; border-color: #fff; box-shadow: 0 0 0 2px #1F2937; }
+.vy-stage { position: relative; }
+.vy-box { padding: 6px 10px 10px; -webkit-overflow-scrolling: touch; }
+#vyPage { display: flex; justify-content: flex-start; }
+#vyPage .tv-paper { margin: 0 auto; }
+.vy-nav { position: absolute; top: 120px; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(90,90,90,.62); color: #fff; font-size: 2rem; line-height: 1; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 0 0 4px; }
+.vy-nav.l { left: 6px; } .vy-nav.r { right: 6px; }
+.vy-tip { position: fixed; left: 0; right: 0; bottom: 60px; z-index: 125; margin: 0; background: #E3F0FD; border-top: 1px solid #CFE3F8; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .88rem; color: #1F2937; }
+.vy-tip button { border: 0; background: #0A6CD9; color: #fff; font-weight: 700; border-radius: 6px; padding: 8px 12px; white-space: nowrap; }
+.vy-fab { position: fixed; left: 50%; transform: translateX(-50%); bottom: 76px; width: 62px; height: 62px; border-radius: 50%; border: 0; background: #F4A33A; box-shadow: 0 6px 16px rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center; z-index: 130; }
+.vy-closebar { position: fixed; left: 0; right: 0; bottom: 0; height: 60px; background: #fff; border-top: 1px solid #E5E7EB; z-index: 120; display: flex; }
+.vy-closebar button { flex: 1; border: 0; background: #fff; font-size: 1.05rem; font-weight: 700; color: #6B7287; }
+.vy-hb { display: flex; flex-direction: column; align-items: center; gap: 0; border: 0; background: transparent; color: #111827; font-size: .72rem; font-weight: 600; padding: 4px 8px; }
+.vy-ov { align-items: flex-end !important; }
+.vy-bd { position: absolute; inset: 0; }
+.vy-shsheet { position: relative; z-index: 1; background: #fff; border-radius: 16px 16px 0 0; padding: 20px 16px 26px; width: 100%; max-width: 560px; box-sizing: border-box; }
+.vy-shsheet h3 { margin: 0 0 16px; font-size: 1.15rem; }
+.vy-shbtns { display: flex; gap: 14px; }
+.vy-sb { flex: 1; min-height: 64px; border: 0; border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-weight: 700; font-size: .98rem; text-align: left; }
+.vy-sb.img { background: var(--tr-red, #E8203C); color: #fff; }
+.vy-sb.pdf { background: #E3F0FD; color: #6B7287; }
+.vy-sbi { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; flex: none; font-size: .68rem; font-weight: 800; color: #6B7287; }
+.vy-def { display: flex; align-items: center; gap: 10px; margin: 18px 0 4px; color: #6B7287; font-size: 1rem; }
+.vy-def input { width: 22px; height: 22px; }
+.vy-note { font-size: .8rem; font-style: italic; color: #8A93A3; margin-left: 32px; }
+
+.vy-tip:not([hidden]) + .vy-fab { bottom: 134px; }
+.vy-tip[hidden] { display: none; }
+
+.pv-hint{text-align:center;color:#8A94A6;font-size:.78rem;padding:8px 12px 0}
+.vy-box,#tvPv,#pvBox{touch-action:pan-x pan-y}

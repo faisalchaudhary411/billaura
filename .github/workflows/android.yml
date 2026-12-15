@@ -68,6 +68,31 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           grep -q POST_NOTIFICATIONS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' "$M"
           grep -n "POST_NOTIFICATIONS" "$M"
+      - name: Enable pinch zoom in the WebView
+        working-directory: android-app
+        run: |
+          F=$(find android/app/src/main/java -name MainActivity.java | head -1)
+          echo "$F"
+          grep -q setSupportZoom "$F" || python3 - "$F" <<'PY'
+          import sys,re
+          p=sys.argv[1]; s=open(p).read()
+          m=re.search(r'class\s+MainActivity[^{]*\{', s)
+          code = '''
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  try {
+                      android.webkit.WebSettings ws = this.getBridge().getWebView().getSettings();
+                      ws.setSupportZoom(true);
+                      ws.setBuiltInZoomControls(true);
+                      ws.setDisplayZoomControls(false);
+                  } catch (Exception e) { }
+              }
+          '''
+          s=s[:m.end()]+code+s[m.end():]
+          open(p,'w').write(s)
+          PY
+          grep -n "setSupportZoom" "$F"
       - name: Icon and launch screen
         continue-on-error: true
         working-directory: android-app

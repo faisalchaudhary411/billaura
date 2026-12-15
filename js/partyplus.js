@@ -33,7 +33,7 @@
   A['pp-rm'] = t => { if (!CU) return; delete prices()[t.dataset.id]; C().persist(); redraw(); };
   A['pp-done'] = () => { const c = CU; CU = null; C().closeModal(); if (c) setTimeout(() => C().openCustomerDetail && C().openCustomerDetail(c), 200); };
 
-  E.partyPrice = (customerId, productId) => { const c = customerId && cust(customerId); const v = c && c.prices && c.prices[productId]; return v != null && isFinite(v) ? Number(v) : null; };
+  E.partyPrice = (customerId, productId) => { const c = customerId ? cust(customerId) : null; const v = c && c.prices ? c.prices[productId] : null; return v != null && v !== '' && isFinite(v) && Number(v) > 0 ? Number(v) : null; };
   E.partyPriceByName = (name, productId) => { const n = String(name || '').trim().toLowerCase(); if (!n) return null; const c = C().customers.find(x => (x.name || '').toLowerCase() === n); return c ? E.partyPrice(c.id, productId) : null; };
 
   // ---------- credit limit ----------

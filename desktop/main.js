@@ -22,6 +22,7 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.loadURL('billaura://app/index.html');
   // links to other sites (WhatsApp, store links, etc.) open in the normal browser
+  try { win.webContents.setVisualZoomLevelLimits(1, 5); } catch (e) {}
   win.webContents.setWindowOpenHandler(({ url, features }) => {
     // web links opened from Billaura show in a small Billaura window (back = close it); everything else goes to the normal browser/apps
     if (/billaura-viewer/.test(features || '') && /^https:/i.test(url)) {
