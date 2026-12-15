@@ -116,6 +116,7 @@
       r('wallet', 'Expense', 'data-view="expenses"', true, 'add-expense'),
       r('chart', 'Other Income', 'data-view="other-income"'),
       r('box', 'Stock Register', 'data-view="stk-list"'),
+      r('box', 'Daily Stock Ledger', 'data-view="stk-daily"'),
       r('box', 'Stock Adjustment', 'data-view="stock-adjust"'),
       r('box', 'Restock by Category', 'data-view="bulk-restock"'),
       g('bank', 'bank', 'Cash & Bank', [['Bank Accounts', 'data-view="banks"'], ['Cash In-Hand', 'data-view="cash-in-hand"'], ['Cheques', 'data-view="cheques"'], ['Loan Accounts', 'data-view="loans"'], ['Day book', 'data-view="daybook-detail"']]),
@@ -178,7 +179,7 @@
     document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay tr-ov"><div class="tr-sheet">
       ${sec('Sale Transactions', [T('sale', 'Sale invoices', 'data-view="create-invoice"', 'sales'), T('cash', 'Payment-In', 'data-action="pay-in"', 'receive_payment'), T('docs', 'Cr. Note/ Sale Return', 'data-action="new-return"', 'returns'), T('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"', 'sales'), T('report', 'Estimate/ Quotation', 'data-action="new-estimate" data-kind="quotation"', 'sales'), T('report', 'Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"', 'sales'), T('docs', 'Delivery Challan', 'data-view="dc-list"', 'sales'), T('print', 'Gate Pass', 'data-view="gp-list"', 'sales'), T('sale', 'Mobile POS', 'data-view="pos"', 'sales')])}
       ${sec('Purchase Transactions', [T('cart', 'Purchase', 'data-action="new-purchase"', 'purchases'), T('wallet', 'Payment-Out', 'data-action="pay-out"', 'purchases')])}
-      ${sec('Other Transactions', [T('wallet', 'Expenses', 'data-action="add-expense"', 'expenses'), T('chart', 'Other Income', 'data-view="other-income"', 'expenses'), T('box', 'Stock Register', 'data-view="stk-list"', 'items_edit'), T('box', 'Stock Adjust', 'data-view="stock-adjust"', 'items_edit')])}
+      ${sec('Other Transactions', [T('wallet', 'Expenses', 'data-action="add-expense"', 'expenses'), T('chart', 'Other Income', 'data-view="other-income"', 'expenses'), T('box', 'Stock Register', 'data-view="stk-list"', 'items_edit'), T('report', 'Daily Stock Ledger', 'data-view="stk-daily"', 'items_edit'), T('box', 'Stock Adjust', 'data-view="stock-adjust"', 'items_edit')])}
       <button class="tr-x" data-action="close-modal" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>`;
     return true;
   };

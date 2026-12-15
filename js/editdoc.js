@@ -49,6 +49,18 @@
   const seg = (f, v, opts) => `<span class="seg ed-seg">${opts.map(o => `<button type="button" data-action="ed-seg" data-f="${f}" data-v="${o[0]}" class="${String(v) === String(o[0]) ? 'on' : ''}">${o[1]}</button>`).join('')}</span>`;
   const field = (lbl, f, v, extra) => `<label class="ed-f"><span>${lbl}</span><input class="form-input" type="number" inputmode="decimal" step="any" data-in="ed-g" data-f="${f}" value="${v === 0 ? '' : v}" placeholder="0" ${extra || ''}></label>`;
 
+  // ---- Vyapar-style item cards + the same "Add Items" screen as a new sale ----
+  const vy = () => !!(E.vyOn && E.vyOn() && E.vyLines && E.vyOpenAdd);
+  const vyHTML = () => E.vyLines(ED.lines, { cur: cur(), isRet: ED.type === 'return', isEst: ED.type === 'estimate', isPur: ED.kind === 'pur', products: C().products, money: m, round2: r2, escapeHtml: h }).replace('scan-invoice-barcode', 'ed-scan');
+  const vyCtx = () => ({
+    lines: ED.lines, products: C().products, cur: cur(), docType: ED.type,
+    isRet: ED.type === 'return', isEst: ED.type === 'estimate', isPur: ED.kind === 'pur',
+    priceOf: p => ED.kind === 'pur' ? (p.cost || 0) : (p.price || 0),
+    capOf: () => Infinity, allow: null,
+    addProduct: p => addProd(p),
+    renderLines() { const b = document.getElementById('edLines'); if (b) b.innerHTML = vyHTML(); refresh(); },
+    recalc: () => refresh()
+  });
   E.views['edit-doc'] = {
     title: 'Edit', perm: null,
     html() {
@@ -63,9 +75,9 @@
           <div class="pm-f"><span class="pm-fl">${pur ? 'Supplier' : 'Customer'}</span><input type="text" list="edNames" data-in="ed-g" data-f="party" value="${h(ED.party)}" placeholder="${pur ? 'Supplier name' : 'Walk-in Customer'}" autocomplete="off"><datalist id="edNames">${names}</datalist></div>
           <div class="pm-f"><span class="pm-fl">Phone (optional)</span><input type="tel" data-in="ed-g" data-f="phone" value="${h(ED.phone)}"></div>
           ${pur ? `<div class="pm-f"><span class="pm-fl">Supplier bill no.</span><input type="text" data-in="ed-g" data-f="billNo" value="${h(ED.billNo)}"></div>` : ''}</div>
-        <div class="doc-card"><div class="doc-label">Items</div><div id="edLines">${ED.lines.map(lineHTML).join('')}</div>
+        ${vy() ? `<div class="doc-card ed-vy"><div class="doc-label">Items</div><div id="edLines">${vyHTML()}</div></div>` : `<div class="doc-card"><div class="doc-label">Items</div><div id="edLines">${ED.lines.map(lineHTML).join('')}</div>
           <div class="ed-find"><input class="form-input" type="search" id="edQ" data-in="ed-q" placeholder="Search item or barcode" autocomplete="off"><button type="button" class="chip-btn" data-action="ed-scan">Scan</button><button type="button" class="chip-btn" data-action="ed-add" data-k="custom">+ Custom</button></div>
-          <div id="edRes"></div></div>
+          <div id="edRes"></div></div>`}
         <div class="doc-card">
           <div class="ed-ln"><span>Discount</span>${seg('discType', ED.discType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="discValue" value="${ED.discValue || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
           <div class="ed-ln"><span>Tax</span>${seg('taxType', ED.taxType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="taxRate" value="${ED.taxRate || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
@@ -105,6 +117,11 @@
     ED.lines.push({ name: (t.dataset.name || ''), price: 0, qty: 1, custom: true }); C().render();
   };
   A['ed-del'] = t => { if (!ED) return; ED.lines.splice(+t.dataset.i, 1); C().render(); };
+  const prevAR = E.afterRender;
+  E.afterRender = function (view, el) {
+    if (prevAR) { try { prevAR(view, el); } catch (e) { console.error(e); } }
+    if (view === 'edit-doc' && ED && vy()) window._vyCtx = vyCtx();
+  };
   A['ed-cancel'] = () => { const k = ED && ED.kind; ED = null; C().setView(k === 'pur' ? 'purchases' : 'invoices'); };
 
   A['ed-save'] = () => {
@@ -139,7 +156,7 @@
       d.customerId = cu ? cu.id : null; d.customerName = cu ? cu.name : name; d.customerPhone = phone || (cu && cu.phone) || '';
     }
     // ---- amounts ----
-    d.items = lines.map(l => { const o = { productId: l.productId, name: String(l.name).trim(), price: num(l.price), qty: num(l.qty) }; if (!pur) o.cost = l.cost; if (l.custom) o.custom = true; return o; });
+    d.items = lines.map(l => { const o = { productId: l.productId, name: String(l.name).trim(), price: num(l.price), qty: num(l.qty) }; if (l.unit) o.unit = l.unit; if (!pur) o.cost = l.cost; if (l.custom) o.custom = true; return o; });
     const mt = Object.assign({}, d.meta);
     Object.assign(mt, { subtotal: t.sub, discount: t.discount, discType: ED.discType, discValue: num(ED.discValue), tax: t.tax, taxType: ED.taxType, taxRate: num(ED.taxRate), inclTax: !!ED.inclTax, charges: t.charges, roundOff: t.roundOff });
     if (!ED.inclTax) delete mt.inclTax;

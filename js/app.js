@@ -593,7 +593,7 @@
       reports: 'more', expenses: 'more', purchases: 'more', daybook: 'more', 'stock-history': 'more',
       settings: 'more', 'business-profile': 'more',
       'txn-settings': 'more', 'print-settings': 'more', 'invoice-theme': 'more', account: 'more', 'app-lock': 'more', 'item-settings': 'more',
-      'party-settings': 'more', 'tax-settings': 'more', 'general-settings': 'more', 'cash-in-hand': 'more', 'daybook-detail': 'more', 'multi-currency': 'more', reminders: 'more', 'payment-reminders': 'more', 'service-reminders': 'more', 'online-store': 'more', 'sale-report': 'more', 'profit-loss': 'more', 'trial-balance': 'more', 'stock-summary': 'more', 'low-stock': 'more', 'party-pl': 'more', 'item-pl': 'more', banks: 'more', 'bank-ledger': 'more', loans: 'more', 'other-income': 'more', 'barcode-gen': 'more', 'balance-sheet': 'more', pos: 'home', 'stock-adjust': 'more', 'stk-list': 'more', 'stk-item': 'more', 'stk-sheet': 'more', 'payments-in': 'more', 'payments-out': 'more', cheques: 'more', sync: 'more', companies: 'more', verify: 'more', recycle: 'more', 'bill-pnl': 'more' };
+      'party-settings': 'more', 'tax-settings': 'more', 'general-settings': 'more', 'cash-in-hand': 'more', 'daybook-detail': 'more', 'multi-currency': 'more', reminders: 'more', 'payment-reminders': 'more', 'service-reminders': 'more', 'online-store': 'more', 'sale-report': 'more', 'profit-loss': 'more', 'trial-balance': 'more', 'stock-summary': 'more', 'low-stock': 'more', 'party-pl': 'more', 'item-pl': 'more', banks: 'more', 'bank-ledger': 'more', loans: 'more', 'other-income': 'more', 'barcode-gen': 'more', 'balance-sheet': 'more', pos: 'home', 'stock-adjust': 'more', 'stk-list': 'more', 'stk-daily': 'more', 'stk-item': 'more', 'stk-sheet': 'more', 'payments-in': 'more', 'payments-out': 'more', cheques: 'more', sync: 'more', companies: 'more', verify: 'more', recycle: 'more', 'bill-pnl': 'more' };
     const activeNav = navMap[view] || view;
     $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === activeNav));
     const showBack = !['home','dashboard','products','more'].includes(view);
@@ -2243,7 +2243,7 @@
           } else if (sphone && !sp.phone) sp.phone = sphone;
           sid = sp.id; sname = sp.name; sphone = sp.phone || sphone;
         }
-        const pitems = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, qty: l.qty }));
+        const pitems = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, qty: l.qty, unit: l.unit || undefined }));
         pitems.forEach(it => {
           const pr = products.find(x => x.id === it.productId);
           if (!pr) return;
@@ -2273,7 +2273,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const pick = fd.get('docDate');
       const dateIso = (pick && pick !== nowIso.slice(0, 10)) ? new Date(pick + 'T12:00:00').toISOString() : nowIso;
       const invNumber = isRet ? nextDocNumber('CN') : isEst ? nextDocNumber(estK.pre) : `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`;
-      const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, custom: l.custom ? true : undefined }));
+      const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, unit: l.unit || undefined, custom: l.custom ? true : undefined }));
       if (!isEst) items.forEach(it => {
         const p = products.find(x => x.id === it.productId);
         if (!p) return;
@@ -5943,7 +5943,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const tabs = `<div class="vy-tabs"><button class="vy-tab ${homeTab === 'txn' ? 'active' : ''}" data-action="home-tab" data-tab="txn">Activity</button><button class="vy-tab ${homeTab === 'party' ? 'active' : ''}" data-action="home-tab" data-tab="party">Parties</button></div>`;
     const ql = (ic, label, attr, red) => `<button class="ql" ${attr}><div class="ql-ic ${red ? 'red' : ''}">${ico(ic)}</div><span>${label}</span></button>`;
     const quick = `<div class="sc-wrap"><div class="quick-links">
-      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('sales') ? ql('print', 'Gate Pass', 'data-view="gp-list"') + ql('docs', 'Challan', 'data-view="dc-list"') + ql('box', 'Stock Reg', 'data-view="stk-list"') : ''}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
+      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('sales') ? ql('print', 'Gate Pass', 'data-view="gp-list"') + ql('docs', 'Challan', 'data-view="dc-list"') + ql('box', 'Stock Reg', 'data-view="stk-list"') + ql('report', 'Daily Ledger', 'data-view="stk-daily"') : ''}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
     let body = '';
     if (homeTab === 'txn') {
       const list = allTxns().filter(t => !q || t.name.toLowerCase().includes(q) || String(t.no).toLowerCase().includes(q)).slice(0, 60);
@@ -6089,7 +6089,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], ['Stock Register', 'data-view="stk-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
         ${tg('purchase', 'cart', 'Purchase')}${msub('purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment - Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"']])}
         ${mrow('wallet', 'Expenses', 'data-view="expenses"')}${mrow('users', 'Parties (Customers)', 'data-view="customers"')}${mrow('store', 'My Online Store', 'data-view="online-store"')}${mrow('report', 'Reports', 'data-view="reports"')}
-        ${mrow('box', 'Stock Register', 'data-view="stk-list"')}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
+        ${mrow('box', 'Stock Register', 'data-view="stk-list"')}${mrow('box', 'Daily Stock Ledger', 'data-view="stk-daily"')}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
       ${window.BillauraExt && BillauraExt.menuCard ? BillauraExt.menuCard() : ''}
       <div class="menu-card"><div class="menu-h">Cash &amp; Bank</div>${mrow('bank', 'Bank Accounts', 'data-view="banks"')}${mrow('cash', 'Cash In-Hand', 'data-view="cash-in-hand"')}${mrow('cheque', 'Cheques', 'data-view="cheques"')}${mrow('loan', 'Loan Accounts', 'data-view="loans"')}</div>
       <div class="menu-card"><div class="menu-h">Tools</div>

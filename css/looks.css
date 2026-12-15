@@ -484,3 +484,33 @@ html.tr-on #docLines > div.vy-addrow, html.tr-on #docLines > div.vy-sum { backgr
 
 .pv-hint{text-align:center;color:#8A94A6;font-size:.78rem;padding:8px 12px 0}
 .vy-box,#tvPv,#pvBox{touch-action:pan-x pan-y}
+
+/* ---- natural taps and transitions: instant response, short eased motion ---- */
+html { -webkit-tap-highlight-color: transparent; }
+button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-action: manipulation; }
+.btn, button { transition: background-color .12s ease, box-shadow .12s ease, filter .12s ease, opacity .12s ease; }
+.btn:active, button:active { filter: brightness(.93); }
+.btn:active { transform: scale(.98); }
+.vy-it, .vy-ir, .vy-dr, .vy-addmore { transition: background-color .1s ease; }
+.vy-it:active { background: #E4E6EA; }
+.vy-ir:active, .vy-dr:active { background: #EEF0F3; }
+.vy-add { animation: vyIn .2s cubic-bezier(.2,.8,.2,1); }
+@keyframes vyIn { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.fade-in { animation: fadeIn .12s ease-out; }
+@media (prefers-reduced-motion: reduce) { .vy-add, .fade-in { animation: none; } .btn, button { transition: none; } }
+
+/* ---- Daily Stock Ledger ---- */
+.dl-wrap{padding:12px 16px 20px}
+.dl-date{display:flex;align-items:center;gap:8px;margin-bottom:12px}.dl-date>button{width:40px;height:40px;border-radius:10px;border:1px solid #D6DBE6;background:#fff;font-size:1.4rem;line-height:1;color:#334}.dl-date>button:disabled{opacity:.35}
+.dl-dl{flex:1;display:block}.dl-dl input{width:100%;height:40px;text-align:center;font-weight:700}
+.dl-today{height:40px;padding:0 12px;border-radius:10px;border:0;background:var(--primary,#E8203C);color:#fff;font-weight:700}
+.dl-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.dl-c{background:#fff;border:1px solid #E3E5E8;border-radius:12px;padding:10px 12px}.dl-c.wide{grid-column:1/-1}.dl-c span{display:block;font-size:.74rem;color:#6B7385}.dl-c b{font-size:1.08rem}.dl-c small{display:block;font-size:.72rem;color:#8A94A6;margin-top:2px}
+.dl-c.good{background:#EAF8F1;border-color:#BFE6D3}.dl-c.bad{background:#FDECEE;border-color:#F4C3C8}.pos{color:#0A7D4F}.neg{color:#C0262D}
+.dl-chips{display:flex;gap:8px;margin:10px 0 0;overflow-x:auto}.dl-chip{flex:none;padding:7px 14px;border-radius:18px;border:1px solid #D6DBE6;background:#fff;font-weight:600;font-size:.85rem}.dl-chip.on{background:var(--primary,#E8203C);border-color:var(--primary,#E8203C);color:#fff}
+.dl-row{background:#fff;border:1px solid #E3E5E8;border-radius:12px;padding:10px 12px;margin-bottom:8px}.dl-row:active{background:#F4F6F8}
+.dl-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.dl-nm{font-size:.98rem;overflow-wrap:anywhere}.dl-go{flex:none;font-size:.76rem;color:var(--primary,#E8203C);font-weight:700}
+.dl-flow{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:.8rem;color:#6B7385}.dl-flow b{color:#222}.dl-flow .in b{color:#0A7D4F}.dl-flow .out b{color:#C0262D}
+.dl-bits{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.dl-b{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:10px;background:#EEF0F3;color:#445}.dl-b.s{background:#E6F0FF;color:#1B4FBF}.dl-b.i{background:#E6F6EE;color:#0A7D4F}.dl-b.r{background:#FFF1DD;color:#A15C00}.dl-b.o{background:#F1E9FB;color:#6A33A8}
+.dl-pl{margin-top:6px;font-size:.82rem;font-weight:700}.dl-note{font-size:.74rem;color:#8A94A6;padding:4px 2px 10px}
+.dl-date>button.dl-today{flex:none;width:auto;min-width:0;height:40px;padding:0 12px;font-size:.8rem;white-space:nowrap}
+.dl-dl{min-width:0}

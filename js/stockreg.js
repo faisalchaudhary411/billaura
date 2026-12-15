@@ -285,6 +285,7 @@ tr.e td{height:28px}
     html() {
       return `<div class="fade-in" style="padding:12px 16px 40px">
         <input class="search-input" id="srQ" data-in="stk-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
+        <button class="btn btn-outline btn-block" style="margin:10px 0 0" data-view="stk-daily">Daily Stock Ledger — all items by day</button>
         <button class="btn btn-primary btn-block" style="margin:10px 0" data-action="stk-add-item">+ Add item not in list</button>
         <p class="text-sm text-secondary" style="margin:0 0 8px">Tap an item to open its stock register. Saved sheets appear below.</p>
         <div id="srList">${productListHTML(Q)}</div>

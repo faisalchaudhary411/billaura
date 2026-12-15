@@ -82,7 +82,7 @@
     const prods = ctx.products || [];
     const items = (inv.items || []).map(it => {
       const p = prods.find(x => x.id === it.productId) || {};
-      return { name: it.name, qty: Number(it.qty) || 0, unit: p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: Math.max(0, ((p.price || it.price) - it.price)) * (Number(it.qty) || 0) };
+      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: Math.max(0, ((p.price || it.price) - it.price)) * (Number(it.qty) || 0) };
     });
     const totalQty = items.reduce((a, i) => a + i.qty, 0);
     const sub = items.reduce((a, i) => a + i.amt, 0);
@@ -319,6 +319,11 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
   function docHTML(inv, ctx, o) { return build(inv, ctx, o).html; }
 
   function printHTML(html) {
+    // Android app: the WebView cannot print an iframe, so hand the page to the native print service
+    if (window.BillauraPrint && typeof window.BillauraPrint.print === 'function') {
+      try { const t = /<title>([^<]*)<\/title>/i.exec(html); window.BillauraPrint.print(html, t ? t[1].replace(/&amp;/g, '&').trim() : 'Billaura'); return Promise.resolve(); }
+      catch (e) { return Promise.reject(e); }
+    }
     return new Promise((resolve, reject) => {
       const f = document.createElement('iframe');
       f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';

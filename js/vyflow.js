@@ -42,7 +42,7 @@
     const sub = x.round2(lines.reduce((s, l) => s + (Number(l.price) || 0) * (Number(l.qty) || 0), 0));
     const cards = lines.map((l, i) => {
       const p = x.products.find(q => q.id === l.productId);
-      const unit = (p && p.unit) || '';
+      const unit = l.unit || (p && p.unit) || '';
       const amt = (Number(l.price) || 0) * (Number(l.qty) || 0);
       const short = p && !x.isRet && !x.isEst && !x.isPur && (p.stock || 0) < l.qty;
       const warn = short ? ` <em class="vy-w">${(p.stock || 0) <= 0 ? 'Out of stock' : 'Low stock'}</em>` : '';
@@ -186,6 +186,8 @@
     return prevPop ? prevPop(st, curView) : undefined;
   };
 
+  const COMMON_UNITS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'dozen', 'set', 'pair', 'bag', 'bottle', 'carton', 'meter', 'ft', 'sq ft', 'roll', 'tray'];
+  const unitOpts = ctx => { const u = new Set(COMMON_UNITS); (ctx.products || []).forEach(p => { if (p.unit) u.add(p.unit); }); return [...u].map(x => `<option value="${h(x)}">`).join(''); };
   E.vyOpenAdd = function (ctx, idx) {
     ovClose(false);
     const edit = Number.isInteger(idx) && ctx.lines[idx] ? ctx.lines[idx] : null;
@@ -198,7 +200,7 @@
         <div class="vy-fld"><label for="vyName">Item Name</label><input id="vyName" type="text" autocomplete="off" placeholder="e.g. Chocolate Cake" value="${edit ? h(edit.name) : ''}"></div>
         <div class="vy-dd vy-idd" id="vyIdd" hidden></div>
         <div class="vy-r2"><div class="vy-fld"><label for="vyQty">Quantity</label><input id="vyQty" type="number" inputmode="decimal" min="0" step="any" value="${edit ? edit.qty : ''}"></div>
-          <div class="vy-fld"><label>Unit</label><div class="vy-unit" id="vyUnit">${h((OV.prod && OV.prod.unit) || '')}</div></div></div>
+          <div class="vy-fld"><label for="vyUnit">Unit</label><input id="vyUnit" type="text" list="vyUnitList" autocomplete="off" placeholder="pcs" maxlength="12" value="${h((edit && edit.unit) || (OV.prod && OV.prod.unit) || '')}"><datalist id="vyUnitList">${unitOpts(ctx)}</datalist></div></div>
         <div class="vy-fld"><label for="vyRate">Rate (Price/Unit)</label><input id="vyRate" type="number" inputmode="decimal" min="0" step="any" value="${edit ? edit.price : ''}"></div>
         <div class="vy-card"><div class="vy-ch">Totals &amp; Taxes</div>
           <div class="vy-tr"><span>Subtotal <small>(Rate x Qty)</small></span><span id="vySub">${h(cur())} 0.00</span></div>
@@ -230,14 +232,14 @@
     function choose(p) {
       OV.prod = p;
       name.value = p.name;
-      q('vyUnit').textContent = p.unit || '';
+      q('vyUnit').value = p.unit || '';
       rate.value = ctx.priceOf(p);
       dd.hidden = true; totals();
       qty.focus();
     }
     OV.choose = choose; OV.paint = paint; OV.totals = totals;
     name.addEventListener('focus', () => { if (!OV.prod || name.value !== OV.prod.name) { OV.lim = 40; paint(); } });
-    name.addEventListener('input', () => { OV.prod = null; q('vyUnit').textContent = ''; OV.lim = 40; paint(); });
+    name.addEventListener('input', () => { OV.prod = null; OV.lim = 40; paint(); });
     name.addEventListener('click', () => { if (dd.hidden) { OV.lim = 40; paint(); } });
     tapOnly(dd, e => {
       const r = e.target.closest('.vy-ir'), nb = e.target.closest('[data-vy="newitem"]');
@@ -260,7 +262,7 @@
 
     function reset() {
       OV.edit = null; OV.idx = -1; OV.prod = null; OV.lim = 40;
-      name.value = ''; qty.value = ''; rate.value = ''; q('vyUnit').textContent = ''; totals();
+      name.value = ''; qty.value = ''; rate.value = ''; q('vyUnit').value = ''; totals();
       const d = el.querySelector('.vy-ad'); if (d) d.remove();
       name.focus(); paint();
     }
@@ -270,16 +272,16 @@
       if (!p && !custom) { toast('Select an item from the saved list'); name.focus(); return false; }
       const n = r3(parseFloat(qty.value));
       if (!(n > 0)) { toast('Enter quantity'); qty.focus(); return false; }
-      const rt = parseFloat(rate.value);
+      const rt = parseFloat(rate.value), unitV = (q('vyUnit').value || '').trim().slice(0, 12);
       const price = isNaN(rt) ? 0 : Math.max(0, rt);
       const ex = p ? ctx.lines.find(x => x.productId === p.id && x !== edit0) : null;
       const total = r3(n + (ex && !edit0 ? ex.qty : 0));
       if (ctx.isRet && p && total > ctx.capOf(p)) { toast('More than was sold on that invoice'); return false; }
       if (edit0) {
-        edit0.qty = n; edit0.price = price;
+        edit0.qty = n; edit0.price = price; edit0.unit = unitV;
         if (p && edit0.productId !== p.id) { edit0.productId = p.id; edit0.name = p.name; edit0.cost = p.cost || 0; }
-      } else if (ex) { ex.qty = total; ex.price = price; }
-      else ctx.lines.push({ productId: p.id, name: p.name, price, cost: p.cost || 0, qty: n });
+      } else if (ex) { ex.qty = total; ex.price = price; ex.unit = unitV; }
+      else ctx.lines.push({ productId: p.id, name: p.name, price, cost: p.cost || 0, qty: n, unit: unitV });
       if (p && !ctx.isRet && !ctx.isEst && !ctx.isPur && (p.stock || 0) < (ex ? total : n)) toast((p.stock || 0) <= 0 ? (p.name + ' is out of stock') : (p.name + ' - only ' + p.stock + ' in stock'), 2200);
       ctx.renderLines();
       return true;
@@ -351,7 +353,7 @@
     if (!d || !page || !T()) return;
     try {
       const r = T().build(d, C().tplCtx(), { template: tplId(), color: colId() });
-      const w = (box.clientWidth || 340) - 4, k = Math.min(1, w / r.W) * vpZoom;
+      const cs = getComputedStyle(box), w = Math.max(200, (box.clientWidth || 340) - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)), k = Math.min(1, w / r.W) * vpZoom;
       box.style.overflowX = vpZoom > 1 ? 'auto' : 'visible';
       page.innerHTML = `<div class="tv-paper" data-w="${r.W}" data-h="${r.H}" data-fit="${Math.min(1, w / r.W)}" style="width:${r.W * k}px;height:${r.H * k}px"><iframe sandbox="allow-same-origin" scrolling="no" style="width:${r.W}px;height:${r.H}px;transform:scale(${k});transform-origin:0 0;border:0;background:#fff;pointer-events:none" srcdoc="${h(r.html)}"></iframe></div>`;
       if (E.pinchZoom) E.pinchZoom(box, () => vpZoom, v => { vpZoom = v; });
@@ -389,7 +391,7 @@
   A['vy-zoom-in'] = () => { const i = Math.max(0, LEVELS.indexOf(vpZoom)); zoomTo(LEVELS[Math.min(LEVELS.length - 1, i + 1)]); };
   A['vy-zoom-out'] = () => { const i = Math.max(0, LEVELS.indexOf(vpZoom)); zoomTo(LEVELS[Math.max(0, i - 1)]); };
   A['vy-zoom-fit'] = () => zoomTo(1);
-  A['vy-print'] = () => { const d = invOf(); if (!d || !T()) return; T().printDoc(d, C().tplCtx(), { template: tplId(), color: colId() }).catch(() => toast('Printing is not available here')); };
+  A['vy-print'] = () => { const d = invOf(); if (!d || !T()) return; const native = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); if (native && !window.BillauraPrint) { toast('Printing needs the updated app - sharing as PDF instead'); return doShare('pdf'); } T().printDoc(d, C().tplCtx(), { template: tplId(), color: colId() }).catch(() => toast('Printing is not available here')); };
   A['vy-settings'] = () => { if (VP) { VP.tpl = null; VP.color = null; } C().setView('print-settings'); };
   A['vy-close'] = () => { const b = document.getElementById('backBtn'); if (b) b.click(); else C().setView('invoices', { replace: true }); };
 
