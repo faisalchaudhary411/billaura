@@ -133,8 +133,7 @@
         }
       }, 180);
     });
-    dd.addEventListener('pointerdown', e => {
-      e.preventDefault();
+    tapOnly(dd, e => {
       const r = e.target.closest('.vy-dr'), nb = e.target.closest('[data-vy="newparty"]');
       if (r) { const x = list().find(q => q.id === r.dataset.id); if (x) { pick(x); inp.blur(); } }
       else if (nb) { dd.hidden = true; inp.blur(); newParty(inp.value.trim()); }
@@ -142,6 +141,16 @@
     dd.addEventListener('scroll', () => { if (dd.scrollTop + dd.clientHeight >= dd.scrollHeight - 30 && matches().length > lim) { lim += 30; paint(true); } });
     ph.addEventListener('input', () => { if (phIn) phIn.value = ph.value; });
     clr.addEventListener('click', () => { inp.value = ''; freeText(); inp.focus(); });
+  }
+  // select a dropdown row only on a real tap: scrolling the list with a finger must never pick anything
+  function tapOnly(dd, handler) {
+    let sx = 0, sy = 0, moved = false, st = 0;
+    dd.addEventListener('mousedown', e => e.preventDefault());
+    dd.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; moved = false; st = dd.scrollTop; });
+    dd.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) moved = true; });
+    dd.addEventListener('pointercancel', () => { moved = true; });
+    dd.addEventListener('scroll', () => { moved = true; });
+    dd.addEventListener('pointerup', e => { if (moved || Math.abs(dd.scrollTop - st) > 3) return; handler(e); });
   }
   function newParty(name) {
     E.helpers.modal('Add new party', `<div class="modal-body">
@@ -230,8 +239,7 @@
     name.addEventListener('focus', () => { if (!OV.prod || name.value !== OV.prod.name) { OV.lim = 40; paint(); } });
     name.addEventListener('input', () => { OV.prod = null; q('vyUnit').textContent = ''; OV.lim = 40; paint(); });
     name.addEventListener('click', () => { if (dd.hidden) { OV.lim = 40; paint(); } });
-    dd.addEventListener('pointerdown', e => {
-      e.preventDefault();
+    tapOnly(dd, e => {
       const r = e.target.closest('.vy-ir'), nb = e.target.closest('[data-vy="newitem"]');
       if (r) { const p = ctx.products.find(x => x.id === r.dataset.pid); if (p) { choose(p); name.blur(); } }
       else if (nb) { dd.hidden = true; name.blur(); newItem(name.value.trim()); }
