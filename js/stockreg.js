@@ -33,6 +33,26 @@
   };
   const qtyTxt = n => String(r2(Number(n) || 0));
   const product = id => (C().products || []).find(p => p.id === id);
+  // A sale / return / purchase stamps its stock movement with the moment it was SAVED, but the document has its own (maybe back-dated) date.
+  // Everything that reads stock history uses the document date so the register, the daily ledger and the reports agree.
+  E.moveDateFn = () => {
+    const c = C(), map = new Map(), put = (pre, num, d) => { if (num != null && d) map.set(pre + String(num), /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? d + 'T12:00:00' : d); };
+    const who = new Map(), phoneOf = (list, id, name) => { const x = (list || []).find(q => (id && q.id === id) || (!id && name && (q.name || '').trim().toLowerCase() === String(name).trim().toLowerCase())); return x ? (x.phone || '') : ''; };
+    (c.invoices || []).forEach(i => { put('I:', i.number, i.date); who.set('I:' + i.number, { party: i.customerName || '', partyNo: phoneOf(c.customers, i.customerId, i.customerName) }); });
+    (c.purchases || []).forEach(p => { put('P:', p.number, p.date); who.set('P:' + p.number, { party: p.supplierName || '', partyNo: phoneOf(c.suppliers, p.supplierId, p.supplierName) || phoneOf(c.customers, null, p.supplierName) }); });
+    const f = m => {
+      const mm = /^(Invoice|Return|Purchase)\s+(\S+)/.exec((m && m.note) || '');
+      if (mm) { const d = map.get((mm[1] === 'Purchase' ? 'P:' : 'I:') + mm[2]); if (d) return d; }
+      return m.date;
+    };
+    // who the stock moved with: a sale / purchase knows its party; manual rows carry the party typed on the register
+    f.info = m => {
+      if (m && (m.party || m.partyNo)) return { party: m.party || '', partyNo: m.partyNo || '' };
+      const mm = /^(Invoice|Return|Purchase)\s+(\S+)/.exec((m && m.note) || '');
+      return (mm && who.get((mm[1] === 'Purchase' ? 'P:' : 'I:') + mm[2])) || { party: '', partyNo: '' };
+    };
+    return f;
+  };
   const locOf = p => (p && (p.location || p.loc || '')) || (S().defaultStockLoc || '') || '';
   const defMaker = () => {
     const c = C();
@@ -61,10 +81,11 @@
     return 'out';
   };
 
-  function ledger(productId) {
+  function ledger(productId, full) {
     const p = product(productId);
     if (!p) return { product: null, rows: [], current: 0 };
     // one register row per stock movement (never merged by day): Prev = balance before it, Bal = balance after it
+    const mdate = E.moveDateFn();
     const raw = (C().stockMovements || [])
       .map((m, idx) => ({ m, idx }))
       .filter(x => x.m && x.m.productId === productId)
@@ -73,8 +94,8 @@
         const inn = both ? (Number(m.innQty) || 0) : (moveType(m) === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
         const out = both ? (Number(m.outQty) || 0) : (moveType(m) === 'out' ? Math.abs(Number(m.qty) || 0) : 0);
         return {
-          idx, date: m.date || new Date().toISOString(), inn: r2(inn), out: r2(out),
-          note: m.note || '', location: m.location || locOf(p), maker: m.maker || ''
+          idx, date: mdate(m) || new Date().toISOString(), inn: r2(inn), out: r2(out),
+          note: m.note || '', location: m.location || locOf(p), maker: m.maker || '', ...(mdate.info(m))
         };
       })
       .filter(x => (x.inn || x.out) && !isNaN(new Date(x.date).getTime()))
@@ -89,10 +110,10 @@
       const g = raw[i];
       const after = bal;
       const before = r2(after - g.inn + g.out);
-      all.unshift({ date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker });
+      all.unshift({ date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker, party: g.party || '', partyNo: g.partyNo || '' });
       bal = before;
     }
-    const withBal = all.filter(r => new Date(r.date).getTime() >= cutoff);
+    const withBal = full ? all : all.filter(r => new Date(r.date).getTime() >= cutoff);
     return { product: p, rows: withBal, current };
   }
 
@@ -105,6 +126,7 @@
   }
 
   // a saved sheet prints exactly what it showed when it was saved (snap); a live register prints the current last-30-days ledger
+  E.stkLedger = productId => ledger(productId, true).rows;   // every row ever, used by the statements
   function dataFor(productId, sheetMeta) {
     if (sheetMeta && sheetMeta.snap) {
       const sn = sheetMeta.snap, live = product(productId);
@@ -112,7 +134,7 @@
     }
     return ledger(productId);
   }
-  function buildParts(productId, pageIndex, sheetMeta) {
+  function buildParts(productId, pageIndex, sheetMeta, noParty) {
     const { product: p, rows, current } = dataFor(productId, sheetMeta);
     if (!p) return null;
     const pgs = pages(rows);
@@ -126,7 +148,7 @@
     const W = 794, Hh = 1123;
     const padRows = Math.max(0, ROWS_PER_PAGE - slice.length);
     const empty = Array.from({ length: padRows }, () =>
-      '<tr class="e"><td class="c">&nbsp;</td><td></td><td></td><td class="q"></td><td class="q"></td><td class="q"></td><td class="q"></td><td></td></tr>'
+      '<tr class="e"><td class="c">&nbsp;</td><td></td><td></td>' + (noParty ? '' : '<td></td>') + '<td class="q"></td><td class="q"></td><td class="q"></td><td class="q"></td><td></td></tr>'
     ).join('');
     const rowsHtml = slice.map((r, i) => {
       const sn = pageNo * ROWS_PER_PAGE + i + 1;
@@ -134,6 +156,7 @@
         <td class="c">${sn}</td>
         <td class="d">${h(fmtDate(r.date))}</td>
         <td class="n">${h(r.name)}${r.note ? `<div class="nt">${h(r.note)}</div>` : ''}</td>
+        ${noParty ? '' : `<td class="pt">${h(r.party || '')}${r.partyNo ? `<div class="nt">${h(r.partyNo)}</div>` : ''}</td>`}
         <td class="q">${h(qtyTxt(r.prev))}</td>
         <td class="q">${r.inn ? h(qtyTxt(r.inn)) : ''}</td>
         <td class="q">${r.out ? h(qtyTxt(r.out)) : ''}</td>
@@ -167,6 +190,7 @@ td.n{text-align:left}
 td.q{text-align:center;width:68px}
 td.q.b{font-weight:800}
 td.loc{text-align:left;font-size:11px;width:100px}
+td.pt{text-align:left;font-size:11px;width:110px}
 tr.e td{height:28px}
 .nt{font-size:10px;color:#666;margin-top:1px}
 .sigs{display:flex;gap:20px;margin-top:28px}
@@ -199,6 +223,7 @@ tr.e td{height:28px}
       <th>#<span class="en">No</span></th>
       <th>Date<span class="en">تاریخ</span></th>
       <th>Item<span class="en">تفصیل</span></th>
+      ${noParty ? '' : '<th>Party<span class="en">پارٹی</span></th>'}
       <th>Previous<span class="en">سابقہ</span></th>
       <th>In<span class="en">آمد</span></th>
       <th>Out<span class="en">اخراج</span></th>
@@ -216,8 +241,8 @@ tr.e td{height:28px}
     return { css, body, title: itemTitle, W, H: Hh, pages: pgs.length };
   }
   const wrapDoc = (css, bodies, title) => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Stock Register — ${h(title)}</title><style>${css}</style></head><body>${bodies.join('<div style="page-break-after:always"></div>')}</body></html>`;
-  function buildPrintHTML(productId, pageIndex, sheetMeta) {
-    const x = buildParts(productId, pageIndex, sheetMeta);
+  function buildPrintHTML(productId, pageIndex, sheetMeta, noParty) {
+    const x = buildParts(productId, pageIndex, sheetMeta, noParty);
     if (!x) return { html: '', W: 794, H: 1123, mm: 210 };
     return { html: wrapDoc(x.css, [x.body], x.title), W: x.W, H: x.H, mm: 210, page: 'A4', pages: x.pages };
   }
@@ -286,6 +311,7 @@ tr.e td{height:28px}
       return `<div class="fade-in" style="padding:12px 16px 40px">
         <input class="search-input" id="srQ" data-in="stk-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
         <button class="btn btn-outline btn-block" style="margin:10px 0 0" data-view="stk-daily">Daily Stock Ledger — all items by day</button>
+        <button class="btn btn-outline btn-block" style="margin:8px 0 0" data-action="stk-stmt-all">Stock Register Statement — all items (PDF / Excel)</button>
         <button class="btn btn-primary btn-block" style="margin:10px 0" data-action="stk-add-item">+ Add item not in list</button>
         <p class="text-sm text-secondary" style="margin:0 0 8px">Tap an item to open its stock register. Saved sheets appear below.</p>
         <div id="srList">${productListHTML(Q)}</div>
@@ -334,7 +360,7 @@ tr.e td{height:28px}
             <div><div class="text-sm text-secondary">Out</div><b style="color:var(--danger,#dc2626)">${r.out ? h(qtyTxt(r.out)) : '—'}</b></div>
             <div><div class="text-sm text-secondary">Bal</div><b>${h(qtyTxt(r.bal))}</b></div>
           </div>
-          ${(r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
+          ${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
         </div>`;
       }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in the last ${DAYS} days. Use Stock In / Out below.</div>`;
 
@@ -350,6 +376,7 @@ tr.e td{height:28px}
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-manual">✎ Manual row</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-preview">Preview / Print</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-save-sheet">Save sheet</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="stk-stmt-item" data-id="${h(p.id)}">Statement PDF / Excel</button>
         </div>
         <div class="form-group">
           <label class="form-label">Location (saved on item)</label>
@@ -517,6 +544,10 @@ tr.e td{height:28px}
       </div>
       <div id="srGoHint" class="text-sm text-secondary" style="display:none;margin-bottom:10px"></div>
       <div id="srAdjFields">
+        <div class="form-row"><div class="form-group"><label class="form-label">Party name</label>
+          <input class="form-input" id="srAdjParty" placeholder="Optional" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label">Party number</label>
+          <input class="form-input" id="srAdjPartyNo" type="tel" inputmode="tel" placeholder="Optional" autocomplete="off"></div></div>
         <div class="form-group"><label class="form-label">Location</label>
           <input class="form-input" id="srAdjLoc" value="${h(locOf(p))}" autocomplete="off">
         </div>
@@ -577,7 +608,8 @@ tr.e td{height:28px}
     if (loc) p.location = loc;
     C().stockMovements.unshift({
       id: C().uid(), productId: p.id, productName: p.name, type: dir, qty,
-      date: new Date().toISOString(), note, location: loc || locOf(p), maker, prev: before, bal: after
+      date: new Date().toISOString(), note, location: loc || locOf(p), maker, prev: before, bal: after,
+      party: (val('srAdjParty') || '').trim() || undefined, partyNo: (val('srAdjPartyNo') || '').trim() || undefined
     });
     try { if (E.onStock) E.onStock(p, dir === 'in' ? qty : -qty, 'adjust'); } catch (e) {}
     C().persist();
@@ -602,6 +634,10 @@ tr.e td{height:28px}
           <input class="form-input" id="srManOut" type="number" inputmode="decimal" min="0" step="any" value="0">
         </div>
       </div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Party name</label>
+        <input class="form-input" id="srManParty" placeholder="Optional" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label">Party number</label>
+        <input class="form-input" id="srManPartyNo" type="tel" inputmode="tel" placeholder="Optional" autocomplete="off"></div></div>
       <div class="form-group"><label class="form-label">Location</label>
         <input class="form-input" id="srManLoc" value="${h(locOf(p))}" autocomplete="off">
       </div>
@@ -630,7 +666,7 @@ tr.e td{height:28px}
     let dateIso = parseDateInput(val('srManDate'));
     if (new Date(dateIso).getTime() > Date.now()) dateIso = new Date().toISOString();
     // one ordinary movement per direction: these sync to the cloud and rebuild the same ledger on any device
-    const mk = (type, qty) => ({ id: C().uid(), productId: p.id, productName: p.name, type, qty, date: dateIso, note, location: loc || locOf(p), maker });
+    const mk = (type, qty) => ({ id: C().uid(), productId: p.id, productName: p.name, type, qty, date: dateIso, note, location: loc || locOf(p), maker, party: (val('srManParty') || '').trim() || undefined, partyNo: (val('srManPartyNo') || '').trim() || undefined });
     if (inn > 0) C().stockMovements.unshift(mk('in', inn));
     if (out > 0) C().stockMovements.unshift(mk('out', out));
     p.stock = after;
@@ -680,7 +716,7 @@ tr.e td{height:28px}
       print: () => printAll(PID, meta),
       share: async () => {
         if (!E.slipTools) return;
-        await E.slipTools.pdf(buildPrintHTML(PID, idx, meta), 'StockRegister-' + (p.name || 'item').replace(/[^\\w\\-]+/g, '_').slice(0, 40));
+        await E.slipTools.pdf(buildPrintHTML(PID, idx, meta, true), 'StockRegister-' + (p.name || 'item').replace(/[^\\w\\-]+/g, '_').slice(0, 40));
       }
     });
   };

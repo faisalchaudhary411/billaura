@@ -37,24 +37,18 @@
   function listHTML() {
     const c = C(), q = Q.trim().toLowerCase();
     if (TAB === 'party') {
-      const ps = [...c.customers.map(x => ({ x, t: 'c' })), ...c.suppliers.map(x => ({ x, t: 's' }))].filter(p => !q || p.x.name.toLowerCase().includes(q) || (p.x.phone || '').includes(q)).sort((a, b) => a.x.name.localeCompare(b.x.name));
-      let get = 0, pay = 0;
-      c.customers.forEach(x => { const b = c.customerBalance(x.id, x.name, x.phone); get += b.due || 0; pay += b.credit || 0; });
-      c.suppliers.forEach(x => { pay += supBal(x); });
-      const head = '';
+      const P = E.pty, rows0 = P ? P.rows(q) : [];
       // walk-in (no party) sales that are not paid in full still count in "You'll Get": show them as one row so the list adds up
       let wDue = 0, wLast = '';
       c.invoices.forEach(i => { const g = c.docSign(i); if (!g) return; if (i.customerId || (i.customerName && i.customerName !== 'Walk-in Customer')) return; wDue += g * Math.max(0, (i.total || 0) - (i.paidAmount || 0)); const d = String(i.date || '').slice(0, 10); if (d > wLast) wLast = d; });
       const walk = wLast && wDue > 0.5 && (!q || 'walk-in customer'.includes(q)) ? `<div class="tr-row" data-action="tr-walkin"><div class="tr-av">W</div><div class="tr-grow"><b>Walk-in Customer</b><small>${h(c.formatDate(wLast))}</small></div><div class="tr-amt"><b style="color:#13B97A">${cur()} ${m(wDue)}</b><small style="color:#13B97A">You'll Get</small></div></div>` : '';
-      const rows = ps.map(p => {
-        let amt = 0, get1 = true, last = '';
-        if (p.t === 'c') { const b = c.customerBalance(p.x.id, p.x.name, p.x.phone); amt = b.due || b.credit; get1 = b.due > 0 || !b.credit; try { c.custDocs(p.x).forEach(i => { const d = String(i.date || '').slice(0, 10); if (d > last) last = d; }); } catch (e) {} }
-        else { amt = supBal(p.x); get1 = false; }
+      const rows = rows0.map(r => {
+        const p = { x: r.x, t: r.t }, amt = Math.abs(r.net), get1 = r.net > 0;
         const col = amt ? (get1 ? '#13B97A' : '#EF1A3C') : '#8F95A8';
-        const sub = p.t === 'c' ? (last ? c.formatDate(last) : 'Customer') : 'Supplier';
+        const sub = r.last ? c.formatDate(r.last) : (r.t === 'c' ? 'Party' : 'Supplier');
         return `<div class="tr-row" data-action="${p.t === 'c' ? 'view-customer' : 'view-supplier'}" data-id="${h(p.x.id)}"><div class="tr-av">${h(c.initials ? c.initials(p.x.name) : p.x.name.slice(0, 1))}</div><div class="tr-grow"><b>${h(p.x.name)}</b><small>${h(sub)}${p.x.phone ? ' · ' + h(p.x.phone) : ''}</small></div><div class="tr-amt"><b style="color:${col}">${cur()} ${m(amt)}</b>${amt ? `<small style="color:${col}">${get1 ? "You'll Get" : "You'll Give"}</small>` : ''}</div></div>`;
       }).join('');
-      return head + (walk || rows ? walk + rows : '<div class="art-empty"><div>No parties yet.</div></div>');
+      return (walk || rows ? walk + rows : '<div class="art-empty"><div>' + (P && P.filterCount() ? 'No parties match this filter.' : 'No parties yet.') + '</div></div>');
     }
     if (TAB === 'items') {
       const ps = c.products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
@@ -71,8 +65,10 @@
     c.invoices.forEach(i => { const d = new Date(i.date), g = c.docSign(i); if (g && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) sale += g * (i.total || 0); });
     const cards = `<div class="tr-stats"><div class="tr-stat"><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#13B97A" stroke-width="2.4"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 8 17 17 8 17"/></svg>You'll Get</span><b>${cur()} ${m(get)}</b></div>
       <div class="tr-stat tr-stat-tap" ${can('reports') ? 'data-action="sr-open-month" role="button"' : ''}><span class="tr-stat-l"><svg viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="2.2"><path d="M6 3h9l4 4v14H6z"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="14" y2="16"/></svg>Sale (${now.toLocaleString('en-US', { month: 'short' })})</span><b>${cur()} ${m(sale)}</b></div></div>`;
-    return `<div class="tr-home fade-in">${can('reports') || can('sales') ? cards : ''}<div class="tr-tabs">${tab('party', 'Parties', can('parties') || can('sales'))}${tab('txn', 'Transactions')}${tab('items', 'Items', can('items_view') || can('sales'))}</div>
-      <div class="tr-searchrow"><div class="tr-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="trQ" data-in="tr-q" placeholder="Search ${TAB === 'txn' ? 'transactions' : TAB === 'party' ? 'parties' : 'items'}…" value="${h(Q)}" autocomplete="off"></div>${addBtn}</div>
+    const dueR = E.pty ? E.pty.dueReminders().slice(0, 3) : [];
+    const remBox = dueR.map(x => { const b = c.customerBalance(x.id, x.name, x.phone); return `<div class="pty-rem"><div><b>Reminder: ${h(x.name)}</b><small>${b.due > 0 ? h(cur()) + ' ' + m(b.due) + ' pending' : 'Follow up'}</small></div><button data-action="pty-rem-open" data-id="${h(x.id)}">Send</button><button class="x" data-action="pty-rem-skip" data-id="${h(x.id)}" aria-label="Dismiss">×</button></div>`; }).join('');
+    return `<div class="tr-home fade-in">${remBox}${can('reports') || can('sales') ? cards : ''}<div class="tr-tabs">${tab('party', 'Parties', can('parties') || can('sales'))}${tab('txn', 'Transactions')}${tab('items', 'Items', can('items_view') || can('sales'))}</div>
+      <div class="tr-searchrow"><div class="tr-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="trQ" data-in="tr-q" placeholder="Search ${TAB === 'txn' ? 'transactions' : TAB === 'party' ? 'parties' : 'items'}…" value="${h(Q)}" autocomplete="off">${TAB === 'party' ? `<span class="pty-sdiv"></span><button class="pty-ib" data-action="pty-filter" aria-label="Filter">${E.pty && E.pty.filterCount() ? '<i class="pty-dot"></i>' : ''}<svg viewBox="0 0 24 24" fill="none" stroke="#1B6FD8" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button><button class="pty-ib" data-action="pty-more" aria-label="More"><svg viewBox="0 0 24 24" fill="#555"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>` : ''}</div>${addBtn}</div>
       ${TAB === 'items' && can('items_view') ? `<div class="tr-chips">${can('items_edit') ? `<button class="tr-chip" data-action="bulk-tools">Bulk import / export</button><button class="tr-chip" data-action="bulk-restock-go">Restock</button><button class="tr-chip" data-view="barcode-gen">Labels</button>` : ''}<button class="tr-chip" data-view="products">Full items page</button></div>` : ''}
       <div id="trList">${listHTML()}</div></div>
       <div class="tr-fabs tr-pfabs">${can('receive_payment') ? '<button class="tr-pay-btn" data-action="pay-in">Take Payment</button>' : '<span></span>'}${can('sales') ? `<button class="tr-plus" data-action="sheet-add-txn" aria-label="More transactions">${ico('plus')}</button><button class="tr-sale" data-view="create-invoice">Add Sale</button>` : '<span></span>'}</div>`;
@@ -94,12 +90,12 @@
       const ex = []; try { (E.staffRows ? E.staffRows() : []).forEach(x => { if (x[0] !== 'Sign out') ex.push(x); }); } catch (e) {}
       return [
         r('home', 'Home', 'data-view="home"'),
-        r('users', 'Customers', 'data-view="customers"', can('parties')),
+        r('users', 'Parties', 'data-action="tr-parties"', can('parties')),
         r('box', 'Items', 'data-action="tr-items"', can('items_view') || can('sales')),
         r('chart', 'Business Dashboard', 'data-view="dashboard"', can('reports')),
         r('report', 'Sale report', 'data-view="sale-report"', can('reports')),
         r('wallet', 'Expenses', 'data-view="expenses"', can('expenses')),
-        r('cart', 'Purchases & suppliers', 'data-view="purchases"', can('purchases')),
+        r('cart', 'Purchases', 'data-view="purchases"', can('purchases')),
         r('bank', 'Bank accounts', 'data-view="banks"', can('banks')),
         ex.length ? g('stx', 'inbox', 'More', ex.map(x => [h(x[0]), x[1]])) : '',
         sep, r('sync', 'Sync now', 'data-action="cloud-sync-now"'), out
@@ -107,12 +103,12 @@
     }
     const extra = menuExtra();
     return [
-      g('party', 'users', 'Parties', [['Customers', 'data-view="customers"'], ['Suppliers', 'data-view="suppliers"'], ['+ Add customer', 'data-action="add-customer"'], ['Import Parties', 'data-action="import-parties"']]),
+      g('party', 'users', 'Parties', [['All Parties', 'data-action="tr-parties"'], ['+ Add party', 'data-action="add-customer"'], ['Import Parties', 'data-action="import-parties"']]),
       r('box', 'Items', 'data-action="tr-items"'),
       r('chart', 'Business Dashboard', 'data-view="dashboard"', can('reports')),
       r('report', 'Reports', 'data-view="reports"', can('reports')),
       g('sale', 'sale', 'Sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], S.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], S.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], S.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], S.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], ['Stock Register', 'data-view="stk-list"'], S.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']]),
-      g('pur', 'cart', 'Purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment-Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"'], ['New purchase', 'data-action="new-purchase"']]),
+      g('pur', 'cart', 'Purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment-Out', 'data-view="payments-out"'], ['New purchase', 'data-action="new-purchase"']]),
       r('wallet', 'Expense', 'data-view="expenses"', true, 'add-expense'),
       r('chart', 'Other Income', 'data-view="other-income"'),
       r('box', 'Stock Register', 'data-view="stk-list"'),
@@ -188,9 +184,14 @@
   let PD = null;
   let PQ = '';
   const pdList = cu => {
-    const c = C(), q = PQ.trim().toLowerCase();
-    const docs = c.invoices.filter(i => belongs(i, cu)).sort((a, z) => new Date(z.date) - new Date(a.date)).filter(i => !q || String(i.number || '').toLowerCase().includes(q) || String(i.docType || 'sale').includes(q) || String(i.total || '').includes(q));
-    return docs.length ? docs.map(i => { const t = { kind: i.docType === 'return' ? 'return' : (i.docType === 'estimate' ? 'estimate' : 'sale'), doc: i, date: i.date, name: cu.name, no: i.number, total: i.total || 0, paid: i.paidAmount || 0 }; return txnCard(t).replace(/<div class="tr-card-top"><div class="tr-card-name">[^<]*<\/div>/, '<div class="tr-card-top"><div class="tr-card-name">' + KIND[t.kind] + '</div>').replace(/<span class="tr-kind[^>]*>[^<]*<\/span>/, '<span></span>'); }).join('') : '<div class="art-empty"><div>No transactions found.</div></div>';
+    const c = C(), q = PQ.trim().toLowerCase(), TF = (E.pty && E.pty.TF) || new Set();
+    const kindOf = i => i.docType === 'return' ? 'return' : (i.docType === 'estimate' ? 'estimate' : 'sale');
+    let l = c.invoices.filter(i => belongs(i, cu)).map(i => ({ kind: kindOf(i), doc: i, date: i.date, name: cu.name, no: i.number, total: i.total || 0, paid: i.paidAmount || 0 }));
+    const tw = E.pty && E.pty.twin(cu);
+    if (tw) c.purchases.forEach(p => { if (p.supplierId === tw.id || (!p.supplierId && (p.supplierName || '').trim().toLowerCase() === (tw.name || '').trim().toLowerCase())) l.push({ kind: 'purchase', doc: p, date: p.date, name: cu.name, no: p.number, total: p.total || 0, paid: p.paidAmount || 0 }); });
+    if (TF.size) l = l.filter(t => TF.has(t.kind));
+    l = l.filter(t => !q || String(t.no || '').toLowerCase().includes(q) || t.kind.includes(q) || String(t.total || '').includes(q)).sort((a, z) => new Date(z.date) - new Date(a.date));
+    return l.length ? l.map(t => txnCard(t).replace(/<div class="tr-card-top"><div class="tr-card-name">[^<]*<\/div>/, '<div class="tr-card-top"><div class="tr-card-name">' + KIND[t.kind] + '</div>').replace(/<span class="tr-kind[^>]*>[^<]*<\/span>/, '<span></span>')).join('') : '<div class="art-empty"><div>No transactions found.</div></div>';
   };
   E.inputs['tr-pq'] = el => { PQ = el.value; const cu = C().customers.find(x => x.id === PD), l = document.getElementById('trPList'); if (l && cu) l.innerHTML = pdList(cu); };
   E.partyPage = function (c) { if (!on() || !c) return false; PD = c.id; PQ = ''; C().setView('party-detail'); return true; };
@@ -199,16 +200,18 @@
     html() {
       const c = C(), cu = c.customers.find(x => x.id === PD); if (!cu) return '<div class="doc-empty" style="padding:24px">Party not found.</div>';
       const b = c.customerBalance(cu.id, cu.name, cu.phone), docs = c.invoices.filter(i => belongs(i, cu)).sort((a, z) => new Date(z.date) - new Date(a.date));
-      const amtTxt = b.credit > 0 ? `<span class="tr-pay">Payable: ${cur()} ${m(b.credit)}</span>` : `<span class="tr-get">Receivable: ${cur()} ${m(b.due)}</span>`;
+      const net = E.pty ? E.pty.netOf(cu) : (b.due - b.credit), tw = E.pty && E.pty.twin(cu);
+      const amtTxt = net < -0.001 ? `<span class="tr-pay">Payable: ${cur()} ${m(-net)}</span>` : `<span class="tr-get">${net > 0.001 ? 'Receivable' : 'Balance Clear'}: ${cur()} ${m(net > 0 ? net : 0)}</span>`;
+      const rem = cu.remindOn ? `<div class="pty-remtag">Reminder: ${h(c.formatDate(cu.remindOn))}</div>` : '';
       const lim = Number(cu.creditLimit) > 0 ? 'Credit limit: ' + cur() + ' ' + m(cu.creditLimit) : 'No Credit Limit Set';
       const np = cu.prices ? Object.keys(cu.prices).length : 0;
-      return `<div class="fade-in tr-pd"><div class="tr-pcard"><div class="tr-pcard-top"><div><div class="tr-pname">${h(cu.name)}</div>${cu.phone ? `<div class="tr-pphone">${h(cu.phone)}</div>` : `<button class="tr-link" data-action="edit-customer" data-id="${h(cu.id)}">Add Phone</button>`}</div><div style="text-align:right">${amtTxt}<div class="tr-lim">${h(lim)}</div></div></div>
-        <div class="tr-pcard-act"><button data-action="remind-customer" data-id="${h(cu.id)}">${ico('bell')} Send Reminder</button><i></i><button data-action="open-statement" data-id="${h(cu.id)}">${ico('docs')} Send Statement</button></div></div>
+      return `<div class="fade-in tr-pd"><div class="tr-pcard"><div class="tr-pcard-top"><div><div class="tr-pname">${h(cu.name)}</div>${cu.phone ? `<div class="tr-pphone">${h(cu.phone)}</div>` : `<button class="tr-link" data-action="edit-customer" data-id="${h(cu.id)}">Add Phone</button>`}</div><div style="text-align:right">${amtTxt}<div class="tr-lim">${h(lim)}</div>${rem}</div></div>
+        <div class="tr-pcard-act"><button data-action="pty-remind" data-id="${h(cu.id)}" ${net > 0.001 ? '' : 'class="tr-dis"'}>${ico('bell')} Send Reminder</button><i></i><button data-action="pty-stmt" data-id="${h(cu.id)}">${ico('docs')} Send Statement</button></div></div>
         ${can('items_edit') || can('parties') ? `<div class="tr-prow" data-action="pp-open" data-id="${h(cu.id)}"><span>Special prices${np ? ' (' + np + ')' : ''}</span><span>›</span></div>` : ''}
-        <div class="tr-search tr-psearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><input data-in="tr-pq" placeholder="Search Transactions" value="${h(PQ)}" autocomplete="off"></div>
+        <div class="tr-search tr-psearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><input data-in="tr-pq" placeholder="Search Transactions" value="${h(PQ)}" autocomplete="off"><span class="pty-sdiv"></span><button class="pty-ib" data-action="pty-tf" aria-label="Filter">${E.pty && E.pty.TF.size ? '<i class="pty-dot"></i>' : ''}<svg viewBox="0 0 24 24" fill="none" stroke="#1B6FD8" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button></div>
         <div id="trPList">${pdList(cu)}</div>
         <div style="height:90px"></div></div>
-        <div class="tr-fabs tr-pfabs">${b.due > 0 && can('receive_payment') ? `<button class="tr-pay-btn" data-action="receive-payment" data-id="${h(cu.id)}">Take Payment</button>` : '<span></span>'}<button class="tr-plus" data-action="sheet-add-txn" aria-label="More">${ico('plus')}</button>${can('sales') ? '<button class="tr-sale" data-view="create-invoice">Add Sale</button>' : '<span></span>'}</div>`;
+        <div class="tr-fabs tr-pfabs">${b.due > 0 && can('receive_payment') ? `<button class="tr-pay-btn" data-action="receive-payment" data-id="${h(cu.id)}">Take Payment</button>` : (net < -0.001 && can('purchases') ? `<button class="tr-pay-btn" data-action="pty-pay" data-id="${h(cu.id)}">Make Payment</button>` : '<span></span>')}<button class="tr-plus" data-action="sheet-add-txn" aria-label="More">${ico('plus')}</button>${can('sales') ? '<button class="tr-sale" data-view="create-invoice">Add Sale</button>' : '<span></span>'}</div>`;
     }
   };
 
@@ -311,12 +314,7 @@
       el.right.innerHTML = `<button class="icon-btn" data-action="edit-customer" data-id="${h(PD)}" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><button class="icon-btn" data-action="tr-pmenu" aria-label="More">${ST.dots}</button>`;
     }
   };
-  A['tr-pmenu'] = () => {
-    const cu = C().customers.find(x => x.id === PD); if (!cu) return;
-    const b = (a, l, extra) => `<button class="tv-mi" data-action="${a}" data-id="${h(cu.id)}" ${extra || ''}>${l}</button>`;
-    document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-header"><h3 class="modal-title">${h(cu.name)}</h3><button class="modal-close" data-action="close-modal">&times;</button></div>
-      ${b('edit-customer', 'Edit party')}${b('open-statement', 'Party statement')}${cu.phone ? b('remind-customer', 'Send payment reminder') : ''}${can('receive_payment') ? `<button class="tv-mi" data-action="pay-in">Receive payment</button>` : ''}${can('sales') ? `<button class="tv-mi" data-view="create-invoice">New sale</button>` : ''}</div></div>`;
-  };
+  A['tr-pmenu'] = () => { const cu = C().customers.find(x => x.id === PD); if (cu) A['pty-actions']({ dataset: { id: cu.id } }); };
   E.perms['tr-pmenu'] = null;
   A['tr-sfmenu'] = () => {
     const b = (a, l, x) => `<button class="tv-mi" data-action="${a}" ${x || ''}>${l}</button>`, v = (view, l) => `<button class="tv-mi" data-view="${view}">${l}</button>`;

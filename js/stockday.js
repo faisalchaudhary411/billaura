@@ -14,7 +14,7 @@
 
   let DAY = '', Q = '', FILT = 'all', lastSeen = 0;
 
-  const key = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const key = iso => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso; const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const today = () => key(new Date().toISOString());
   const shift = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return key(d.toISOString()); };
   const nice = k => new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
@@ -48,15 +48,15 @@
     };
 
     // 1) stock movements: replay balances backwards from the current stock so Opening/Closing are exact
-    const perProd = new Map();
+    const perProd = new Map(), mdate = E.moveDateFn ? E.moveDateFn() : (m => m.date);
     (c.stockMovements || []).forEach((m, idx) => {
       if (!m || !m.productId) return;
       const both = m.innQty != null || m.outQty != null;
       const inn = both ? (Number(m.innQty) || 0) : (dirOf(m) === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
       const out = both ? (Number(m.outQty) || 0) : (dirOf(m) === 'out' ? Math.abs(Number(m.qty) || 0) : 0);
-      if (!(inn || out) || isNaN(new Date(m.date).getTime())) return;
+      const md = mdate(m); if (!(inn || out) || isNaN(new Date(md).getTime())) return;
       if (!perProd.has(m.productId)) perProd.set(m.productId, []);
-      perProd.get(m.productId).push({ idx, date: m.date, inn: r3(inn), out: r3(out), note: m.note || '', name: m.productName });
+      perProd.get(m.productId).push({ idx, date: md, inn: r3(inn), out: r3(out), note: m.note || '', name: m.productName });
     });
     perProd.forEach((list, pid) => {
       list.sort((a, b) => (new Date(a.date) - new Date(b.date)) || (b.idx - a.idx));
@@ -114,7 +114,7 @@
   }
 
   const matches = (r, qq) => !qq || (r.name || '').toLowerCase().includes(qq);
-  const passes = (r, f) => f === 'all' ? true : f === 'sold' ? (r.sold > 0 || r.retQty > 0) : f === 'added' ? (r.inn > 0) : f === 'adjust' ? (r.moves.some(m => kindOf(m.note) === 'other')) : true;
+  const passes = (r, f) => f === 'all' ? true : f === 'sold' ? (r.sold > 0 || r.retQty > 0 || r.moves.some(m => kindOf(m.note) === 'sold')) : f === 'added' ? (r.inn > 0) : f === 'adjust' ? (r.moves.some(m => kindOf(m.note) === 'other')) : true;
   const filtered = D => D.list.filter(r => matches(r, Q.trim().toLowerCase()) && passes(r, FILT)).sort((a, b) => (b.sale - a.sale) || (b.inn + b.out) - (a.inn + a.out) || (a.name || '').localeCompare(b.name || ''));
 
   function rowHTML(r, money) {
@@ -165,7 +165,7 @@
         <p class="text-sm text-secondary" style="margin:6px 0 8px">Tap an item to open its stock register.</p>
         <div id="dlList">${listHTML(D)}</div>
         <div style="height:84px"></div>
-        <div class="save-bar tr-savebar" id="dlBar"><div></div><button type="button" class="btn btn-primary" data-action="dl-preview">Preview / Print</button></div></div>`;
+        <div class="save-bar tr-savebar" id="dlBar"><button type="button" class="btn btn-outline" data-action="dl-stmt">Statement PDF / Excel</button><button type="button" class="btn btn-primary" data-action="dl-preview">Preview / Print</button></div></div>`;
     }
   };
 
@@ -209,5 +209,7 @@ table{width:100%;border-collapse:collapse;border:1.5px solid ${col}}th{backgroun
       share: async () => { if (E.slipTools) await E.slipTools.pdf(printHTML(compute(DAY)).html, 'DailyStockLedger-' + DAY); }
     });
   };
+  E.actions['dl-stmt'] = () => { if (E.stkStmtDay) E.stkStmtDay(DAY); };
+  E.perms['dl-stmt'] = null;
   E.dailyLedger = { compute };
 })();

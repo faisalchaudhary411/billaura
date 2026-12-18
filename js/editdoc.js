@@ -156,7 +156,7 @@
       d.customerId = cu ? cu.id : null; d.customerName = cu ? cu.name : name; d.customerPhone = phone || (cu && cu.phone) || '';
     }
     // ---- amounts ----
-    d.items = lines.map(l => { const o = { productId: l.productId, name: String(l.name).trim(), price: num(l.price), qty: num(l.qty) }; if (l.unit) o.unit = l.unit; if (!pur) o.cost = l.cost; if (l.custom) o.custom = true; return o; });
+    d.items = lines.map(l => { const o = { productId: l.productId, name: String(l.name).trim(), price: num(l.price), qty: num(l.qty) }; if (l.unit) o.unit = l.unit; if (l.desc) o.desc = l.desc; if (!pur) o.cost = l.cost; if (l.custom) o.custom = true; return o; });
     const mt = Object.assign({}, d.meta);
     Object.assign(mt, { subtotal: t.sub, discount: t.discount, discType: ED.discType, discValue: num(ED.discValue), tax: t.tax, taxType: ED.taxType, taxRate: num(ED.taxRate), inclTax: !!ED.inclTax, charges: t.charges, roundOff: t.roundOff });
     if (!ED.inclTax) delete mt.inclTax;

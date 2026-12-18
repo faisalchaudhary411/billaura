@@ -78,9 +78,14 @@
     card.insertBefore(wrap, card.firstChild);
     const inp = wrap.querySelector('#vyCust'), dd = wrap.querySelector('#vyDd'), clr = wrap.querySelector('#vyClr'), phW = wrap.querySelector('#vyPhW'), ph = wrap.querySelector('#vyPh'), pb = wrap.querySelector('#vyPb');
     let picked = null, lim = 30;
-    const list = () => (isPur ? C().suppliers : C().customers) || [];
+    // purchases pick from ALL parties: saved suppliers plus customers (a supplier record is made silently on first use)
+    const list = () => {
+      if (!isPur) return C().customers || [];
+      const sup = C().suppliers || [], names = new Set(sup.map(x => (x.name || '').trim().toLowerCase()));
+      return sup.concat((C().customers || []).filter(x => !names.has((x.name || '').trim().toLowerCase())).map(x => Object.assign({}, x, { _cust: true })));
+    };
     const bal = x => {
-      if (isPur) { const b = C().supplierBalance(x); return { amt: b.due || 0, dir: 'up' }; }          // you owe them
+      if (isPur) { if (x._cust) { const o = Math.max(0, -C().openSigned(x)); return { amt: o, dir: 'up' }; } const b = C().supplierBalance(x); return { amt: b.due || 0, dir: 'up' }; }          // you owe them
       const b = C().customerBalance(x.id, x.name, x.phone);
       return b.due > 0.001 ? { amt: b.due, dir: 'down' } : b.credit > 0.001 ? { amt: b.credit, dir: 'up' } : { amt: 0, dir: '' };   // down = you will get
     };
@@ -91,9 +96,9 @@
     }
     function paint(keepScroll) {
       const arr = matches(), sc = dd.scrollTop;
-      dd.innerHTML = `<div class="vy-dh"><b>Showing Saved ${isPur ? 'Suppliers' : 'Parties'}</b>${isPur ? '' : '<button type="button" class="vy-link" data-vy="newparty">Add new party</button>'}</div>` +
+      dd.innerHTML = `<div class="vy-dh"><b>Showing Saved Parties</b><button type="button" class="vy-link" data-vy="newparty">Add new party</button></div>` +
         (arr.length ? arr.slice(0, lim).map(x => `<div class="vy-dr" data-id="${h(x.id)}"><span class="vy-dn">${h(x.name)}</span><span class="vy-bal">${balHtml(bal(x))}</span>${ICO.chev}</div>`).join('') + (arr.length > lim ? `<div class="vy-more">${arr.length - lim} more, keep scrolling or type to search</div>` : '')
-          : `<div class="vy-more">No saved ${isPur ? 'suppliers' : 'parties'} match${isPur ? '' : '. Tap "Add new party"'}</div>`);
+          : `<div class="vy-more">No saved parties match. Tap "Add new party"</div>`);
       dd.hidden = false;
       if (keepScroll) dd.scrollTop = sc;
     }
@@ -104,6 +109,10 @@
       pb.innerHTML = `Party Balance: <b class="${b.amt > 0.001 ? (b.dir === 'down' ? 'g' : 'r') : ''}">${h(cur())}${m(b.amt)}</b>`;
     }
     function pick(x) {
+      if (isPur && x && (x._cust || (C().customers.some(q => q.id === x.id) && !C().suppliers.some(q => q.id === x.id)))) {
+        const cu = C().customers.find(q => q.id === x.id) || x;
+        x = (E.pty && E.pty.ensureSupplier) ? E.pty.ensureSupplier(cu) : x;
+      }
       picked = x;
       hid.value = x.id; nameIn.value = '';
       if (phIn) phIn.value = x.phone || '';
@@ -202,6 +211,7 @@
         <div class="vy-r2"><div class="vy-fld"><label for="vyQty">Quantity</label><input id="vyQty" type="number" inputmode="decimal" min="0" step="any" value="${edit ? edit.qty : ''}"></div>
           <div class="vy-fld"><label for="vyUnit">Unit</label><input id="vyUnit" type="text" list="vyUnitList" autocomplete="off" placeholder="pcs" maxlength="12" value="${h((edit && edit.unit) || (OV.prod && OV.prod.unit) || '')}"><datalist id="vyUnitList">${unitOpts(ctx)}</datalist></div></div>
         <div class="vy-fld"><label for="vyRate">Rate (Price/Unit)</label><input id="vyRate" type="number" inputmode="decimal" min="0" step="any" value="${edit ? edit.price : ''}"></div>
+        <div class="vy-fld"><label for="vyDesc">Description <small>(optional)</small></label><textarea id="vyDesc" rows="2" maxlength="160" placeholder="Short note about this item, printed under its name">${edit ? h(edit.desc || '') : ''}</textarea></div>
         <div class="vy-card"><div class="vy-ch">Totals &amp; Taxes</div>
           <div class="vy-tr"><span>Subtotal <small>(Rate x Qty)</small></span><span id="vySub">${h(cur())} 0.00</span></div>
           <div class="vy-tr vy-gt"><b>Total Amount:</b><b id="vyTot">${h(cur())} 0.00</b></div></div>
@@ -233,6 +243,7 @@
       OV.prod = p;
       name.value = p.name;
       q('vyUnit').value = p.unit || '';
+      q('vyDesc').value = p.desc || '';
       rate.value = ctx.priceOf(p);
       dd.hidden = true; totals();
       qty.focus();
@@ -262,26 +273,41 @@
 
     function reset() {
       OV.edit = null; OV.idx = -1; OV.prod = null; OV.lim = 40;
-      name.value = ''; qty.value = ''; rate.value = ''; q('vyUnit').value = ''; totals();
+      name.value = ''; qty.value = ''; rate.value = ''; q('vyUnit').value = ''; q('vyDesc').value = ''; totals();
       const d = el.querySelector('.vy-ad'); if (d) d.remove();
       name.focus(); paint();
     }
     function commit() {
       const p = OV.prod, edit0 = OV.edit;
       const custom = edit0 && !edit0.productId;
-      if (!p && !custom) { toast('Select an item from the saved list'); name.focus(); return false; }
+      const typed = name.value.trim();
+      if (!p && !custom && !typed) { toast('Type or select an item'); name.focus(); return false; }
       const n = r3(parseFloat(qty.value));
       if (!(n > 0)) { toast('Enter quantity'); qty.focus(); return false; }
       const rt = parseFloat(rate.value), unitV = (q('vyUnit').value || '').trim().slice(0, 12);
       const price = isNaN(rt) ? 0 : Math.max(0, rt);
+      const descV = (q('vyDesc').value || '').trim().slice(0, 160);
+      // an item that is not saved yet: save it to the item list right here
+      if (!p && !custom) {
+        const same = ctx.products.find(x => (x.name || '').toLowerCase() === typed.toLowerCase());
+        if (same) { OV.prod = same; return commit(); }
+        if (C().enforceLimit && !C().enforceLimit('products', C().products.length)) return false;
+        const now = new Date().toISOString();
+        const np = { id: C().uid(), name: typed, price: ctx.isPur ? 0 : price, cost: ctx.isPur ? price : 0, stock: 0, unit: unitV || 'pcs', createdAt: now, updatedAt: now };
+        if (descV) np.desc = descV;
+        C().products.unshift(np); C().persist();
+        if (ctx.products !== C().products && !ctx.products.includes(np)) ctx.products.unshift(np);
+        OV.prod = np; toast('"' + typed + '" saved to your item list', 1800);
+        return commit();
+      }
       const ex = p ? ctx.lines.find(x => x.productId === p.id && x !== edit0) : null;
       const total = r3(n + (ex && !edit0 ? ex.qty : 0));
       if (ctx.isRet && p && total > ctx.capOf(p)) { toast('More than was sold on that invoice'); return false; }
       if (edit0) {
-        edit0.qty = n; edit0.price = price; edit0.unit = unitV;
+        edit0.qty = n; edit0.price = price; edit0.unit = unitV; edit0.desc = descV || undefined;
         if (p && edit0.productId !== p.id) { edit0.productId = p.id; edit0.name = p.name; edit0.cost = p.cost || 0; }
-      } else if (ex) { ex.qty = total; ex.price = price; ex.unit = unitV; }
-      else ctx.lines.push({ productId: p.id, name: p.name, price, cost: p.cost || 0, qty: n, unit: unitV });
+      } else if (ex) { ex.qty = total; ex.price = price; if (unitV) ex.unit = unitV; if (descV) ex.desc = descV; }
+      else ctx.lines.push({ productId: p.id, name: p.name, price, cost: p.cost || 0, qty: n, unit: unitV, desc: descV || undefined });
       if (p && !ctx.isRet && !ctx.isEst && !ctx.isPur && (p.stock || 0) < (ex ? total : n)) toast((p.stock || 0) <= 0 ? (p.name + ' is out of stock') : (p.name + ' - only ' + p.stock + ' in stock'), 2200);
       ctx.renderLines();
       return true;
@@ -295,6 +321,8 @@
         <div class="form-group"><label class="form-label">Purchase price</label><input class="form-input" id="vyNiCost" type="number" inputmode="decimal" min="0" step="any"></div></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Opening stock</label><input class="form-input" id="vyNiStock" type="number" inputmode="decimal" min="0" step="any" value="0"></div>
         <div class="form-group"><label class="form-label">Unit</label><input class="form-input" id="vyNiUnit" value="pcs" autocomplete="off"></div></div>
+      <div class="form-group"><label class="form-label">Description (optional)</label><input class="form-input" id="vyNiDesc" maxlength="160" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label">Location (optional)</label><input class="form-input" id="vyNiLoc" maxlength="40" autocomplete="off" placeholder="Rack / shelf"></div>
       <button class="btn btn-primary btn-block" data-action="vy-save-item">Save</button></div>`);
   }
   A['vy-save-item'] = () => {
@@ -306,6 +334,8 @@
     if (C().enforceLimit && !C().enforceLimit('products', C().products.length)) return;
     const now = new Date().toISOString(), stock = r3(parseFloat(v('vyNiStock')) || 0);
     const p = { id: C().uid(), name, price: Math.max(0, parseFloat(v('vyNiPrice')) || 0), cost: Math.max(0, parseFloat(v('vyNiCost')) || 0), stock, unit: v('vyNiUnit').trim() || 'pcs', createdAt: now, updatedAt: now };
+    if (v('vyNiDesc').trim()) p.desc = v('vyNiDesc').trim();
+    if (v('vyNiLoc').trim()) p.location = v('vyNiLoc').trim();
     C().products.unshift(p);
     if (stock > 0) C().stockMovements.unshift({ id: C().uid(), productId: p.id, productName: p.name, type: 'in', qty: stock, date: now, note: 'Opening stock' });
     C().persist(); C().closeModal();

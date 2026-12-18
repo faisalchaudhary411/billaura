@@ -82,7 +82,7 @@
     const prods = ctx.products || [];
     const items = (inv.items || []).map(it => {
       const p = prods.find(x => x.id === it.productId) || {};
-      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: Math.max(0, ((p.price || it.price) - it.price)) * (Number(it.qty) || 0) };
+      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: it.desc || p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: Math.max(0, ((p.price || it.price) - it.price)) * (Number(it.qty) || 0) };
     });
     const totalQty = items.reduce((a, i) => a + i.qty, 0);
     const sub = items.reduce((a, i) => a + i.amt, 0);

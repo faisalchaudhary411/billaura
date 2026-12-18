@@ -235,11 +235,23 @@
       cogs += g * (i.items || []).reduce((a, it) => a + ((it.cost || 0) * it.qty), 0);
       recv += g * Math.max(0, (i.total || 0) - (i.paidAmount || 0));
     });
+    customers.forEach(c => { recv += Math.max(0, openSigned(c)); });
     return { revenue: round2(revenue), cogs: round2(cogs), receivable: Math.max(0, round2(recv)) };
   }
 
+  // Opening balance of a party: To Receive (+) or To Pay (-), minus whatever was already settled
+  function openRemain(c) { return c && Number(c.openBal) > 0 ? Math.max(0, round2(Number(c.openBal) - (Number(c.openSettled) || 0))) : 0; }
+  function openSigned(c) { if (!c || !(Number(c.openBal) > 0)) return 0; const r = round2(Number(c.openBal) - (Number(c.openSettled) || 0)); return c.openType === 'pay' ? -r : r; }
+  function settleOpening(c, amt, mode, note, dateIso) {
+    const use = Math.min(round2(amt), openRemain(c)); if (use <= 0.001) return 0;
+    c.openSettled = round2((Number(c.openSettled) || 0) + use);
+    (c.openPays = c.openPays || []).push({ date: dateIso || new Date().toISOString(), amount: use, mode: mode || 'Cash', note: note || '' });
+    c.updatedAt = new Date().toISOString();
+    return use;
+  }
   function customerBalance(customerId, customerName, customerPhone) {
     let net = 0, paid = 0, total = 0, count = 0;
+    { const _cu = customerId && customers.find(x => x.id === customerId); if (_cu) net += openSigned(_cu); }
     invoices.forEach(inv => {
       if (!invoiceBelongsToCustomer(inv, customerId, customerName, customerPhone)) return;
       const g = docSign(inv); if (!g) return;
@@ -972,6 +984,11 @@
       if (first > 0.001) rows.push({ t: ts(inv.date) + 1, date: inv.date, text: (ret ? 'Refund paid' : 'Payment received') + ((inv.meta && inv.meta.paymentMode) ? ' · ' + inv.meta.paymentMode : '') + ' (' + inv.number + ')', debit: ret ? first : 0, credit: ret ? 0 : first });
       pays.forEach(p => rows.push({ t: ts(p.date) + 1, date: p.date, text: (ret ? 'Refund paid' : 'Payment received') + (p.mode ? ' · ' + p.mode : '') + (p.note ? ' · ' + p.note : '') + ' (' + inv.number + ')', debit: ret ? p.amount : 0, credit: ret ? 0 : p.amount }));
     });
+    if (Number(cust.openBal) > 0) {
+      const pay = cust.openType === 'pay', od = cust.openDate || '2000-01-01';
+      rows.push({ t: ts(od) - 1, date: od, text: 'Opening balance' + (pay ? ' (to pay)' : ''), debit: pay ? 0 : cust.openBal, credit: pay ? cust.openBal : 0 });
+      (cust.openPays || []).forEach(p => rows.push({ t: ts(p.date) + 1, date: p.date, text: (pay ? 'Paid' : 'Payment received') + ' · ' + (p.mode || 'Cash') + (p.note ? ' · ' + p.note : '') + ' (opening balance)', debit: pay ? p.amount : 0, credit: pay ? 0 : p.amount }));
+    }
     rows.sort((a, b) => a.t - b.t);
     let bal = 0;
     rows.forEach(r => { bal = round2(bal + r.debit - r.credit); r.balance = bal; });
@@ -980,7 +997,7 @@
 
   function openReceiveModal(cust) {
     const bal = customerBalance(cust.id, cust.name, cust.phone);
-    const saleDue = custDocs(cust).filter(i => docSign(i) > 0).reduce((s, i) => s + Math.max(0, (i.total || 0) - (i.paidAmount || 0)), 0);
+    const saleDue = round2(custDocs(cust).filter(i => docSign(i) > 0).reduce((s, i) => s + Math.max(0, (i.total || 0) - (i.paidAmount || 0)), 0) + Math.max(0, openSigned(cust)));
     const today = new Date().toISOString().slice(0, 10);
     $('#modalRoot').innerHTML = `
       <div class="modal-overlay"><div class="modal-sheet">
@@ -1020,10 +1037,12 @@
       const open = custDocs(cust).filter(i => docSign(i) > 0 && (i.total || 0) - (i.paidAmount || 0) > 0.001)
         .sort((a, b) => ts(a.date) - ts(b.date));
       let n = 0;
+      if (openSigned(cust) > 0.001) { const u = settleOpening(cust, amt, mode, note, dateIso); if (u > 0) { amt = round2(amt - u); n++; } }
       for (const inv of open) { if (amt <= 0.001) break; const used = addPayment(inv, amt, mode, note, dateIso); if (used > 0) { amt = round2(amt - used); n++; } }
       if (amt > 0.001) {   // whatever is left is customer credit, kept on their latest bill
         const last = open[open.length - 1] || custDocs(cust).filter(i => docSign(i) > 0).sort((a, b) => ts(b.date) - ts(a.date))[0];
         if (last) { addPayment(last, amt, mode, note, dateIso, true); amt = 0; }
+        else if (Number(cust.openBal) > 0) { cust.openSettled = round2((Number(cust.openSettled) || 0) + amt); (cust.openPays = cust.openPays || []).push({ date: dateIso, amount: amt, mode, note }); amt = 0; }
       }
       persist();
       toast(`Payment saved · ${n} invoice${n !== 1 ? 's' : ''} updated`);
@@ -1535,6 +1554,7 @@
       else split(inv, 'Refund', 'out', inv.customerName);
     });
     purchases.forEach(p => split(p, 'Paid for', 'out', p.supplierName));
+    customers.forEach(c => (c.openPays || []).forEach(p => out.push({ date: p.date, mode: p.mode || 'Cash', dir: c.openType === 'pay' ? 'out' : 'in', amount: p.amount, text: (c.openType === 'pay' ? 'Paid · ' : 'Payment in · ') + c.name + ' (opening balance)', party: c.name })));
     expenses.forEach(e => out.push({ date: e.date, mode: 'Cash', dir: 'out', amount: e.amount || 0, text: 'Expense · ' + (e.title || e.category || ''), party: '', br: (settings.expBranch || {})[e.id] || 'main' }));
     out.forEach(r => { r.day = dayKey(r.date); r.t = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)) ? ts(r.date + 'T12:00:00') : ts(r.date); });
     return out.filter(r => r.amount > 0).sort((a, b) => b.t - a.t);
@@ -1663,7 +1683,7 @@
   }
   function totalGive() { return round2(totalPayable() + customerCredit()); }
   function totalPayable() {
-    return round2(purchases.reduce((s, p) => s + Math.max(0, (p.total || 0) - (p.paidAmount || 0)), 0));
+    return round2(purchases.reduce((s, p) => s + Math.max(0, (p.total || 0) - (p.paidAmount || 0)), 0) + customers.reduce((a, c) => a + Math.max(0, -openSigned(c)), 0));
   }
 
   function listPurchase(p) {
@@ -2243,7 +2263,7 @@
           } else if (sphone && !sp.phone) sp.phone = sphone;
           sid = sp.id; sname = sp.name; sphone = sp.phone || sphone;
         }
-        const pitems = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, qty: l.qty, unit: l.unit || undefined }));
+        const pitems = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, qty: l.qty, unit: l.unit || undefined, desc: l.desc || undefined }));
         pitems.forEach(it => {
           const pr = products.find(x => x.id === it.productId);
           if (!pr) return;
@@ -2273,7 +2293,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const pick = fd.get('docDate');
       const dateIso = (pick && pick !== nowIso.slice(0, 10)) ? new Date(pick + 'T12:00:00').toISOString() : nowIso;
       const invNumber = isRet ? nextDocNumber('CN') : isEst ? nextDocNumber(estK.pre) : `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`;
-      const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, unit: l.unit || undefined, custom: l.custom ? true : undefined }));
+      const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, unit: l.unit || undefined, desc: l.desc || undefined, custom: l.custom ? true : undefined }));
       if (!isEst) items.forEach(it => {
         const p = products.find(x => x.id === it.productId);
         if (!p) return;
@@ -5690,6 +5710,14 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <input class="form-input" name="billingName" maxlength="80" value="${escapeHtml(c ? (c.billingName || '') : '')}" /></div>` : ''}
         <div class="form-group"><label class="form-label">Phone</label>
           <input class="form-input" name="phone" type="tel" inputmode="tel" maxlength="20" value="${escapeHtml(c ? (c.phone || '') : '')}" placeholder="03XX-XXXXXXX" /></div>
+        <div class="form-row pf-open">
+          <div class="form-group"><label class="form-label">Opening balance</label>
+            <input class="form-input" name="openBal" type="number" inputmode="decimal" min="0" step="any" value="${c && c.openBal ? c.openBal : ''}" placeholder="0" /></div>
+          <div class="form-group"><label class="form-label">As of date</label>
+            <input class="form-input" name="openDate" type="date" value="${escapeHtml(c && c.openDate ? String(c.openDate).slice(0, 10) : new Date().toISOString().slice(0, 10))}" /></div>
+        </div>
+        <div class="pf-radio" id="pfOpenType"><label><input type="radio" name="openType" value="recv" ${!c || c.openType !== 'pay' ? 'checked' : ''}><span>To Receive</span></label><label><input type="radio" name="openType" value="pay" ${c && c.openType === 'pay' ? 'checked' : ''}><span>To Pay</span></label></div>
+        <div class="pf-hint">Opening balance is what the party already owes you (To Receive) or what you owe them (To Pay) before you started using Billaura. It shows in the party balance, statement and reports.</div>
         ${settings.enablePartyTIN ? `<div class="form-group"><label class="form-label">TIN / NTN</label>
           <input class="form-input" name="tin" maxlength="30" value="${escapeHtml(c ? (c.tin || '') : '')}" /></div>` : ''}
         ${settings.enablePartyGrouping ? `<div class="form-group"><label class="form-label">Party group</label>
@@ -5701,6 +5729,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <input class="form-input" name="notes" maxlength="160" value="${escapeHtml(c ? (c.notes || '') : '')}" /></div>
         </div>
         <div class="pf-pane" data-pane="addr" hidden>
+          <div class="form-group"><label class="form-label">Email address</label>
+            <input class="form-input" name="email" type="email" inputmode="email" maxlength="80" value="${escapeHtml(c ? (c.email || '') : '')}" /></div>
           <div class="form-group"><label class="form-label">Billing address</label>
             <textarea class="form-input" name="address" rows="3" maxlength="200">${escapeHtml(c ? (c.address || '') : '')}</textarea></div>
           <div class="form-group"><label class="form-label">Shipping address</label>
@@ -5720,11 +5750,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const rec = { name, phone: String(fd.get('phone') || '').trim(), address: String(fd.get('address') || '').trim(), notes: String(fd.get('notes') || '').trim(), extra: readExtra(f) };
       ['billingName', 'shipping', 'tin', 'group'].forEach(k => { if (fd.has(k)) rec[k] = String(fd.get(k) || '').trim(); });
       { const cl = parseFloat(fd.get('creditLimit')); rec.creditLimit = cl > 0 ? cl : undefined; }
+      rec.email = String(fd.get('email') || '').trim();
+      { const ob = Math.round((parseFloat(fd.get('openBal')) || 0) * 100) / 100; rec.openBal = ob > 0 ? ob : undefined; rec.openType = ob > 0 ? (fd.get('openType') === 'pay' ? 'pay' : 'recv') : undefined; rec.openDate = ob > 0 ? (String(fd.get('openDate') || '') || new Date().toISOString().slice(0, 10)) : undefined; if (!(ob > 0)) { rec.openSettled = undefined; rec.openPays = undefined; } }
       if (c) {
         // keep old invoices attached when the name changes
         const oldName = c.name;
         Object.assign(c, rec);
-        if (oldName !== name) invoices.forEach(i => { if (i.customerId === c.id) i.customerName = name; });
+        if (oldName !== name) { invoices.forEach(i => { if (i.customerId === c.id) i.customerName = name; }); const _sp = suppliers.find(x => x.name.trim().toLowerCase() === oldName.trim().toLowerCase()); if (_sp && !suppliers.some(x => x !== _sp && x.name.trim().toLowerCase() === name.toLowerCase())) { _sp.name = name; purchases.forEach(p => { if (p.supplierId === _sp.id) p.supplierName = name; }); } }
         toast('Party updated');
       } else {
         if (!enforceLimit('customers', customers.length)) return;
@@ -6946,7 +6978,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           setView('customers');
         }
         break;
-      case 'add-supplier': openSupplierModal(); break;
+      case 'add-supplier': openCustomerModal(); break;
       case 'edit-supplier': {
         const s = suppliers.find(x => x.id === id);
         if (s) openSupplierModal(s);
@@ -8707,7 +8739,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Init
   // ---------- Bridge for js/counter.js (counter pack: POS v2, shifts, returns, PO, counts, expiry, backups) ----------
   window.BillauraCore = {
-    versionText, enforceLimit, customerBalance, supplierBalance, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
+    versionText, enforceLimit, customerBalance, supplierBalance, openSigned, openRemain, settleOpening, customerLedger, statementText, reminderText, statementPDF, sendWhatsApp, waNumber, openStatement, openReceiveModal, openCustomerModal, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
     get products() { return products; }, get customers() { return customers; }, get suppliers() { return suppliers; },
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },
@@ -8715,6 +8747,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, tplCtx, docWord, invExtraRows, generatePDF, modeChips, supplierBalance, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
+    netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
     setDocCtx(c) { docCtx = c; },
     afterRestore() { normalizeData(); migrateIds(); persist(); migrateData(); },

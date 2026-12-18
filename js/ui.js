@@ -91,32 +91,50 @@
   }
   function calendar(o) {
     const old = document.getElementById('pickSheet'); if (old) old.remove();
-    const back = el('<div id="pickSheet" class="ps-back"></div>');
+    const back = el('<div id="pickSheet" class="ps-back dlg"></div>');
     const close = () => back.remove();
     let cur = o.value ? new Date(o.value + 'T12:00:00') : new Date();
     if (isNaN(cur)) cur = new Date();
+    let sel = iso(cur), mode = 'day';               // day | year | month
     let view = new Date(cur.getFullYear(), cur.getMonth(), 1);
     const min = o.min || '', max = o.max || '', todayIso = iso(new Date());
+    const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MS = MONTHS.map(m => m.slice(0, 3));
+    const off = k => (min && k < min) || (max && k > max);
     const draw = () => {
       const y = view.getFullYear(), m = view.getMonth();
-      const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
-      let cells = '';
-      for (let i = 0; i < first; i++) cells += '<span></span>';
-      for (let d = 1; d <= days; d++) {
-        const k = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-        const dis = (min && k < min) || (max && k > max);
-        cells += `<button type="button" class="cal-d ${k === o.value ? 'sel' : ''} ${k === todayIso ? 'today' : ''}" data-k="${k}" ${dis ? 'disabled' : ''}>${d}</button>`;
+      const sd = new Date(sel + 'T12:00:00');
+      const head = `<div class="cd-head"><div class="cd-cap">${esc((o.title || 'Select date').toUpperCase())}</div>
+        <button type="button" class="cd-yr ${mode === 'year' ? 'on' : ''}" data-m="year">${sd.getFullYear()}</button>
+        <button type="button" class="cd-big ${mode === 'day' ? 'on' : ''}" data-m="day">${WD[sd.getDay()]}, ${MS[sd.getMonth()]} ${sd.getDate()}</button></div>`;
+      let body = '';
+      if (mode === 'year') {
+        const y0 = new Date().getFullYear() - 80, y1 = new Date().getFullYear() + 20;
+        let ys = ''; for (let k = y1; k >= y0; k--) ys += `<button type="button" class="cd-y ${k === y ? 'sel' : ''}" data-y="${k}">${k}</button>`;
+        body = `<div class="cd-years">${ys}</div>`;
+      } else if (mode === 'month') {
+        body = `<div class="cd-months">${MS.map((n, i) => `<button type="button" class="cd-mo ${i === m ? 'sel' : ''}" data-mo="${i}">${n}</button>`).join('')}</div>`;
+      } else {
+        const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+        let cells = ''; for (let i = 0; i < first; i++) cells += '<span></span>';
+        for (let d = 1; d <= days; d++) {
+          const k = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+          cells += `<button type="button" class="cal-d ${k === sel ? 'sel' : ''} ${k === todayIso ? 'today' : ''}" data-k="${k}" ${off(k) ? 'disabled' : ''}>${d}</button>`;
+        }
+        body = `<div class="cd-nav"><button type="button" data-n="-1" aria-label="Previous month">‹</button><button type="button" class="cd-ml" data-m="month">${MONTHS[m]} ${y} ▾</button><button type="button" data-n="1" aria-label="Next month">›</button></div>
+          <div class="cal-w"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div><div class="cal-g">${cells}</div>`;
       }
-      back.innerHTML = `<div class="ps-sheet cal"><div class="ps-head"><b>${esc(o.title || 'Select date')}</b><button type="button" class="ps-x" aria-label="Close">✕</button></div>
-        <div class="cal-nav"><button type="button" data-n="-12">«</button><button type="button" data-n="-1">‹</button><b>${MONTHS[m]} ${y}</b><button type="button" data-n="1">›</button><button type="button" data-n="12">»</button></div>
-        <div class="cal-w"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
-        <div class="cal-g">${cells}</div>
-        <div class="cal-foot"><button type="button" class="ui-btn ghost" data-act="clear">Clear</button><button type="button" class="ui-btn primary" data-act="today">Today</button></div></div>`;
-      back.querySelector('.ps-x').onclick = close;
+      back.innerHTML = `<div class="cd-box" role="dialog" aria-modal="true">${head}<div class="cd-body">${body}</div>
+        <div class="cd-foot"><button type="button" class="cd-a" data-act="clear">Clear</button><button type="button" class="cd-a" data-act="today">Today</button><span class="cd-sp"></span><button type="button" class="cd-a" data-act="cancel">CANCEL</button><button type="button" class="cd-a pri" data-act="ok">OK</button></div></div>`;
+      back.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = mode === b.dataset.m && mode !== 'day' ? 'day' : b.dataset.m; draw(); });
       back.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { view = new Date(y, m + (+b.dataset.n), 1); draw(); });
-      back.querySelectorAll('.cal-d').forEach(b => b.onclick = () => { close(); o.onPick(b.dataset.k); });
-      back.querySelector('[data-act="today"]').onclick = () => { const t = todayIso; if ((min && t < min) || (max && t > max)) return; close(); o.onPick(t); };
+      back.querySelectorAll('.cal-d').forEach(b => b.onclick = () => { sel = b.dataset.k; draw(); });
+      back.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { view = new Date(+b.dataset.y, m, 1); const s2 = new Date(sel + 'T12:00:00'); const dd = Math.min(s2.getDate(), new Date(+b.dataset.y, s2.getMonth() + 1, 0).getDate()); const ny = new Date(+b.dataset.y, s2.getMonth(), dd, 12); const k = iso(ny); if (!off(k)) sel = k; view = new Date(+b.dataset.y, ny.getMonth() === s2.getMonth() ? s2.getMonth() : m, 1); mode = 'day'; draw(); });
+      back.querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { view = new Date(y, +b.dataset.mo, 1); mode = 'day'; draw(); });
+      back.querySelector('[data-act="cancel"]').onclick = close;
+      back.querySelector('[data-act="ok"]').onclick = () => { close(); o.onPick(sel); };
+      back.querySelector('[data-act="today"]').onclick = () => { if (off(todayIso)) return; close(); o.onPick(todayIso); };
       back.querySelector('[data-act="clear"]').onclick = () => { close(); o.onPick(''); };
+      const on = back.querySelector('.cd-y.sel'); if (on) on.scrollIntoView({ block: 'center' });
     };
     document.body.appendChild(back); draw();
     back.onclick = e => { if (e.target === back) close(); };

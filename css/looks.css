@@ -514,3 +514,68 @@ button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-a
 .dl-pl{margin-top:6px;font-size:.82rem;font-weight:700}.dl-note{font-size:.74rem;color:#8A94A6;padding:4px 2px 10px}
 .dl-date>button.dl-today{flex:none;width:auto;min-width:0;height:40px;padding:0 12px;font-size:.8rem;white-space:nowrap}
 .dl-dl{min-width:0}
+
+/* ---- Parties: filter / more / bulk / actions, opening balance fields ---- */
+.pty-sdiv{width:1px;height:22px;background:#D5D9E2;margin:0 2px;flex:none}
+.pty-ib{position:relative;flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;padding:0;color:#555;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pty-ib svg{width:22px;height:22px}
+.pty-dot{position:absolute;top:5px;right:4px;width:8px;height:8px;border-radius:50%;background:#EF1A3C}
+.pty-sheet{max-height:86vh;display:flex;flex-direction:column;padding-bottom:0}
+.pty-sheet.pty-tall{height:80vh}
+.pty-body{overflow:auto;flex:1;padding:0 2px 8px;-webkit-overflow-scrolling:touch}
+.pty-h{font-size:18px;font-weight:600;color:#2F3347;padding:14px 4px 6px;border-top:1px solid #EEF1F6;margin-top:6px}
+.pty-chk{display:flex;align-items:center;justify-content:space-between;padding:15px 4px;border-bottom:1px solid #EEF1F6;font-size:16px;color:#2F3347;cursor:pointer}
+.pty-chk input{width:24px;height:24px;accent-color:#EF1A3C;flex:none}
+.pty-opt{padding:16px 4px;border-bottom:1px solid #EEF1F6;font-size:16px;color:#2F3347;cursor:pointer}
+.pty-opt:active,.pty-ma:active{background:#F4F6FA}
+.pty-foot{display:flex;gap:12px;padding:12px 4px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #EEF1F6;background:#fff}
+.pty-btn{flex:1;height:48px;border-radius:24px;border:0;font-size:16px;font-weight:600;cursor:pointer}
+.pty-btn-l{background:#F2F3F7;color:#8F95A8}.pty-btn-r{background:#EF1A3C;color:#fff}
+.pty-note{font-size:13px;color:#6B7280;padding:6px 4px 10px;line-height:1.4}
+.pty-brow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid #EEF1F6}
+.pty-brow b{display:block;font-size:15px;color:#2F3347}.pty-brow small{color:#8F95A8;font-size:12px}
+.pty-send{border:0;background:#25A55F;color:#fff;border-radius:18px;padding:8px 18px;font-weight:600;font-size:14px;cursor:pointer}
+.pty-send.done{background:#E6EAF0;color:#6B7280}.pty-send:disabled{background:#E6EAF0;color:#B0B6C3}
+.pty-3{display:flex;align-items:center;justify-content:space-around;padding:14px 0 calc(18px + env(safe-area-inset-bottom))}
+.pty-3 i{width:1px;height:46px;background:#E5E8EF}
+.pty-3 button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;color:#6B7280;font-size:15px;cursor:pointer;padding:6px}
+.pty-ma{display:flex;align-items:center;gap:16px;padding:16px 6px;border-bottom:1px solid #EEF1F6;font-size:17px;color:#2F3347;cursor:pointer}
+.pty-ic{width:30px;display:grid;place-items:center;flex:none}
+.pty-mabody{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.pty-remtag{font-size:12px;color:#1B6FD8;margin-top:2px}
+.tr-pcard-act button.tr-dis{opacity:.45}
+.pty-rem{display:flex;align-items:center;gap:8px;margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:#FFF6E0;border:1px solid #F5D78A}
+.pty-rem>div{flex:1}.pty-rem b{display:block;font-size:14px;color:#6B4A00}.pty-rem small{font-size:12px;color:#8A6A1A}
+.pty-rem button{border:0;background:#EF1A3C;color:#fff;border-radius:16px;padding:7px 14px;font-weight:600;cursor:pointer}
+.pty-rem button.x{background:none;color:#8A6A1A;font-size:22px;padding:0 6px;line-height:1}
+.pf-open{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pf-radio{display:flex;gap:26px;padding:2px 4px 6px}
+.pf-radio label{display:flex;align-items:center;gap:8px;font-size:15px;color:#2F3347}
+.pf-radio input{width:20px;height:20px;accent-color:#1B6FD8}
+.pf-hint{font-size:12px;color:#8F95A8;padding:0 4px 12px;line-height:1.4}
+
+/* ---- Stock register statement ---- */
+.ss-gh{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 12px;background:#F1F4FA;border-bottom:1px solid #E4E8F0;cursor:pointer}
+.ss-gh b{font-size:14.5px;color:#2F3347;word-break:break-word}.ss-gh span{font-size:12px;color:#6B7280;white-space:nowrap}
+.ss-r{padding:9px 12px;border-bottom:1px solid #EEF1F6}.ss-r:last-child{border-bottom:0}
+.ss-top{display:flex;justify-content:space-between;font-size:12.5px;color:#6B7280;margin-bottom:5px}
+.ss-k{font-weight:700;font-size:11px;padding:2px 8px;border-radius:10px;background:#EEF1F6;color:#4B5563}
+.ss-k.sold{background:#FDE8EB;color:#C0262D}.ss-k.bought{background:#E3F6EC;color:#0A7D4F}.ss-k.returned{background:#FFF1D6;color:#8A5A00}
+.ss-num{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font-size:14px}
+.ss-num small{display:block;font-size:10.5px;color:#8F95A8}.ss-num .in{color:#0A7D4F}.ss-num .out{color:#C0262D}
+.ss-meta{font-size:12px;color:#6B7280;margin-top:5px;word-break:break-word}
+
+/* Reports center */
+.rp-wrap { overflow-x: auto; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.rp-t { border-collapse: collapse; width: 100%; font-size: .8rem; }
+.rp-t th { background: #eef3fb; color: #334; font-weight: 700; padding: 8px 6px; text-align: right; white-space: nowrap; position: sticky; top: 0; }
+.rp-t th:first-child, .rp-t td.l { text-align: left; }
+.rp-t td { padding: 7px 6px; border-top: 1px solid #eef0f5; white-space: nowrap; }
+.rp-t td.l { white-space: normal; min-width: 90px; }
+.rp-t td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.rp-t tr.g td { background: #f4f7fd; font-weight: 800; color: #1b2133; white-space: normal; }
+.rp-sum { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.rp-more, .rp-note, .rp-hint, .rp-sub { font-size: .76rem; color: #6b7280; padding: 8px 4px; }
+.rp-hint { padding: 8px 14px 0; }
+.rp-sub { padding: 6px 14px; background: #fff; border-bottom: 1px solid #eef0f5; }
+.rp-tag { font-size: .62rem; font-weight: 800; background: #fff3d6; color: #9a6b00; border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: 2px; }
