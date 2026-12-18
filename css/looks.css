@@ -429,8 +429,10 @@ html.tr-on #docLines > div.vy-addrow, html.tr-on #docLines > div.vy-sum { backgr
 .vy-fld { position: relative; margin-bottom: 18px; min-width: 0; }
 .vy-fld label { position: absolute; top: -9px; left: 10px; background: #fff; padding: 0 5px; font-size: .76rem; color: #6B7287; z-index: 1; }
 .vy-fld:focus-within label { color: #0A6CD9; }
-.vy-fld input, .vy-unit { width: 100%; height: 52px; border: 1.5px solid #9AA3B2; border-radius: 8px; padding: 0 14px; font-size: 1.05rem; background: #fff; color: #111827; box-sizing: border-box; outline: none; }
-.vy-fld input:focus { border-color: #0A6CD9; border-width: 2px; }
+.vy-fld input, .vy-fld textarea, .vy-unit { width: 100%; border: 1.5px solid #9AA3B2; border-radius: 8px; padding: 0 14px; font-size: 1.05rem; background: #fff; color: #111827; box-sizing: border-box; outline: none; }
+.vy-fld input, .vy-unit { height: 52px; }
+.vy-fld textarea { min-height: 76px; padding: 14px; resize: vertical; line-height: 1.4; font-family: inherit; }
+.vy-fld input:focus, .vy-fld textarea:focus { border-color: #0A6CD9; border-width: 2px; }
 .vy-unit { display: flex; align-items: center; }
 .vy-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .vy-idd { margin-top: -10px; margin-bottom: 16px; }
