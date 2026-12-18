@@ -579,3 +579,8 @@ button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-a
 .rp-hint { padding: 8px 14px 0; }
 .rp-sub { padding: 6px 14px; background: #fff; border-bottom: 1px solid #eef0f5; }
 .rp-tag { font-size: .62rem; font-weight: 800; background: #fff3d6; color: #9a6b00; border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: 2px; }
+
+.vy-addtyped { background: #F3F7FF; color: #1E63D6; font-weight: 700; }
+.rp-t tr.rp-tap { cursor: pointer; }
+.rp-t tr.rp-tap:active td { background: #eef3fb; }
+.rp-t td.cx { color: #c0262d; font-weight: 700; }

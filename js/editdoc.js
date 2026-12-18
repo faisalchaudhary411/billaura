@@ -19,6 +19,7 @@
     const kind = t.dataset.kind === 'pur' ? 'pur' : 'inv', d = find(kind, t.dataset.id); if (!d) return;
     const need = kind === 'pur' ? 'purchases' : (d.docType === 'return' ? 'returns' : 'sales');
     if (!C().can(need)) { C().toast('You do not have permission to edit this'); return; }
+    if (kind === 'inv' && d.meta && d.meta.cancelled) { C().toast('This invoice is cancelled. Use Undo cancel first.', 3000); return; }
     const mt = d.meta || {};
     ED = {
       kind, id: d.id, type: kind === 'pur' ? 'purchase' : (d.docType || 'sale'),

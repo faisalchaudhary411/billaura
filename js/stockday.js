@@ -151,7 +151,9 @@
 
   E.views['stk-daily'] = {
     title: 'Daily Stock Ledger', perm: 'items_edit',
+    right: () => (E.reportKit ? E.reportKit.headBtns() : ''),
     html() {
+      if (E.reportKit) E.reportKit.use(() => dayModel());
       const now = Date.now(); if (!DAY || now - lastSeen > 30 * 60 * 1000) { DAY = today(); Q = ''; FILT = 'all'; } lastSeen = now;
       const D = compute(DAY), chip = (f, l) => `<button type="button" class="dl-chip${FILT === f ? ' on' : ''}" data-action="dl-f" data-f="${f}">${l}</button>`;
       return `<div class="fade-in dl-wrap">
@@ -209,6 +211,17 @@ table{width:100%;border-collapse:collapse;border:1.5px solid ${col}}th{backgroun
       share: async () => { if (E.slipTools) await E.slipTools.pdf(printHTML(compute(DAY)).html, 'DailyStockLedger-' + DAY); }
     });
   };
+  // the same list as on screen (current filter and search) as a report model: Preview / PDF / Excel
+  function dayModel() {
+    const D = compute(DAY), money = canMoney(), list = filtered(D), K = E.reportKit;
+    const cols = [{ t: 'Item', k: 'txt' }, { t: 'Opening', k: 'qty' }, { t: 'In', k: 'qty', sum: 1 }, { t: 'Out', k: 'qty', sum: 1 }, { t: 'Closing', k: 'qty' }, { t: 'Sold', k: 'qty', sum: 1 }];
+    if (money) cols.push({ t: 'Sale', k: 'money', sum: 1 }, { t: 'Profit', k: 'money', sum: 1 });
+    const summary = [{ l: 'Items moved', v: String(list.length) }];
+    if (money) summary.push({ l: 'Sale', v: cur() + ' ' + mny(D.sale) }, { l: D.gross < 0 ? 'Loss' : 'Profit', v: cur() + ' ' + mny(D.gross) });
+    return { title: 'Daily Stock Ledger', file: 'Daily-Stock-Ledger-' + DAY, subtitle: [nice(DAY)], filters: FILT !== 'all' || Q ? ['Filter: ' + FILT + (Q ? ' · ' + Q : '')] : [], summary, cols,
+      rows: list.map(r => [r.name, r.open != null ? r.open : '', r.inn || '', r.out || '', r.close != null ? r.close : '', r.net || ''].concat(money ? [r.sale || '', r.sale || r.costNet ? r.profit : ''] : [])),
+      note: money && D.expenses ? 'Expenses of the day: ' + cur() + ' ' + mny(D.expenses) : '' };
+  }
   E.actions['dl-stmt'] = () => { if (E.stkStmtDay) E.stkStmtDay(DAY); };
   E.perms['dl-stmt'] = null;
   E.dailyLedger = { compute };

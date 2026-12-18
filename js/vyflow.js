@@ -77,7 +77,7 @@
       <div class="pm-f" id="vyPhW" hidden><span class="pm-fl">Phone Number (optional)</span><input id="vyPh" type="tel" inputmode="tel" autocomplete="off"></div>`;
     card.insertBefore(wrap, card.firstChild);
     const inp = wrap.querySelector('#vyCust'), dd = wrap.querySelector('#vyDd'), clr = wrap.querySelector('#vyClr'), phW = wrap.querySelector('#vyPhW'), ph = wrap.querySelector('#vyPh'), pb = wrap.querySelector('#vyPb');
-    let picked = null, lim = 30;
+    let picked = null, lim = 30, noOpen = 0;
     // purchases pick from ALL parties: saved suppliers plus customers (a supplier record is made silently on first use)
     const list = () => {
       if (!isPur) return C().customers || [];
@@ -96,7 +96,9 @@
     }
     function paint(keepScroll) {
       const arr = matches(), sc = dd.scrollTop;
+      const typed = inp.value.trim(), exact = typed && list().some(x => (x.name || '').trim().toLowerCase() === typed.toLowerCase());
       dd.innerHTML = `<div class="vy-dh"><b>Showing Saved Parties</b><button type="button" class="vy-link" data-vy="newparty">Add new party</button></div>` +
+        (typed && !exact ? `<div class="vy-dr vy-addtyped" data-vy="addtyped"><span class="vy-dn">＋ Add “${h(typed)}” as a new ${isPur ? 'supplier' : 'customer'}</span></div>` : '') +
         (arr.length ? arr.slice(0, lim).map(x => `<div class="vy-dr" data-id="${h(x.id)}"><span class="vy-dn">${h(x.name)}</span><span class="vy-bal">${balHtml(bal(x))}</span>${ICO.chev}</div>`).join('') + (arr.length > lim ? `<div class="vy-more">${arr.length - lim} more, keep scrolling or type to search</div>` : '')
           : `<div class="vy-more">No saved parties match. Tap "Add new party"</div>`);
       dd.hidden = false;
@@ -117,7 +119,8 @@
       hid.value = x.id; nameIn.value = '';
       if (phIn) phIn.value = x.phone || '';
       hid.dispatchEvent(new Event('change', { bubbles: true }));
-      inp.value = x.name; clr.hidden = false; phW.hidden = true; dd.hidden = true;
+      inp.value = x.name; clr.hidden = false; phW.hidden = true; dd.hidden = true; noOpen = Date.now() + 900;
+      try { inp.blur(); } catch (e) {}
       showBal(x);
       try { if (window._docRender) window._docRender(); } catch (e) {}
     }
@@ -129,7 +132,8 @@
       phW.hidden = !t; clr.hidden = !t;
       try { hid.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
     }
-    inp.addEventListener('focus', () => { lim = 30; paint(); try { inp.select(); } catch (e) {} });
+    inp.addEventListener('focus', () => { if (Date.now() < noOpen) return; lim = 30; paint(); try { inp.select(); } catch (e) {} });
+    autoHide(inp, dd);
     inp.addEventListener('input', () => { lim = 30; freeText(); paint(); });
     inp.addEventListener('click', () => { if (dd.hidden) { lim = 30; paint(); } });
     inp.addEventListener('blur', () => {
@@ -143,13 +147,28 @@
       }, 180);
     });
     tapOnly(dd, e => {
-      const r = e.target.closest('.vy-dr'), nb = e.target.closest('[data-vy="newparty"]');
-      if (r) { const x = list().find(q => q.id === r.dataset.id); if (x) { pick(x); inp.blur(); } }
+      const at = e.target.closest('[data-vy="addtyped"]'), r = e.target.closest('.vy-dr:not(.vy-addtyped)'), nb = e.target.closest('[data-vy="newparty"]');
+      if (at) {
+        const nm = inp.value.trim(); if (!nm) return;
+        const c = C().findOrCreateCustomer(nm, (ph.value || '').trim());
+        if (!c) { toast('Free plan customer limit reached'); return; }
+        C().persist(); pick(c); toast('"' + nm + '" saved to your parties', 1800);
+      } else if (r) { const x = list().find(q => q.id === r.dataset.id); if (x) { pick(x); inp.blur(); } }
       else if (nb) { dd.hidden = true; inp.blur(); newParty(inp.value.trim()); }
     });
     dd.addEventListener('scroll', () => { if (dd.scrollTop + dd.clientHeight >= dd.scrollHeight - 30 && matches().length > lim) { lim += 30; paint(true); } });
     ph.addEventListener('input', () => { if (phIn) phIn.value = ph.value; });
     clr.addEventListener('click', () => { inp.value = ''; freeText(); inp.focus(); });
+  }
+  // hide a dropdown when the user taps or focuses anything outside it (a plain tap on empty screen does not blur in WebViews)
+  function autoHide(inp, dd) {
+    const away = e => {
+      if (dd.hidden || e.target === inp || dd.contains(e.target)) return;
+      dd.hidden = true;
+      try { if (document.activeElement === inp && !(e.target.closest && e.target.closest('input,textarea,select'))) inp.blur(); } catch (x) {}
+    };
+    document.addEventListener('pointerdown', away, true); document.addEventListener('focusin', away, true);
+    const iv = setInterval(() => { if (!document.body.contains(inp)) { document.removeEventListener('pointerdown', away, true); document.removeEventListener('focusin', away, true); clearInterval(iv); } }, 1500);
   }
   // select a dropdown row only on a real tap: scrolling the list with a finger must never pick anything
   function tapOnly(dd, handler) {
@@ -250,6 +269,7 @@
     }
     OV.choose = choose; OV.paint = paint; OV.totals = totals;
     name.addEventListener('focus', () => { if (!OV.prod || name.value !== OV.prod.name) { OV.lim = 40; paint(); } });
+    autoHide(name, dd);
     name.addEventListener('input', () => { OV.prod = null; OV.lim = 40; paint(); });
     name.addEventListener('click', () => { if (dd.hidden) { OV.lim = 40; paint(); } });
     tapOnly(dd, e => {

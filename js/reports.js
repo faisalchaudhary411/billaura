@@ -58,6 +58,55 @@
   const EVT = [['all', 'All'], ['Sale', 'Sale'], ['Purchase', 'Purchase'], ['Credit Note', 'Credit Note'], ['Estimate', 'Estimate'], ['Payment-In', 'Payment-In'], ['Payment-Out', 'Payment-Out'], ['Expense', 'Expense']];
 
   // ------------------------------------------------------------------ reports
+
+  // ---- Sale Report (replaces the older page): period, filters incl. cancelled and repeat customers, preview, PDF, Excel
+  const isCx = i => !!(i.meta && i.meta.cancelled);
+  def('sale', {
+    title: 'Sale Report', group: 'Transaction',
+    tabs: [
+      { k: 'type', label: 'Txns Type', opts: [['both', 'Sale & Credit Note'], ['sale', 'Sale'], ['cr', 'Credit Note']] },
+      { k: 'status', label: 'Status', opts: [['active', 'Active sales'], ['cancelled', 'Cancelled only'], ['all', 'Active + Cancelled']] },
+      { k: 'repeat', label: 'Repeat Sales', opts: [['all', 'All'], ['repeat', 'Repeat customers (2+ sales in period)'], ['first', 'One-time customers']] },
+      { k: 'party', label: 'Party', text: true, ph: 'Party name' },
+      { k: 'pay', label: 'Payment Status', opts: [['all', 'All'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']] },
+      { k: 'cat', label: 'Item Category', opts: catOpts },
+      { k: 'item', label: 'Item Name', text: true, ph: 'Item name' }
+    ],
+    defaults: { type: 'both', status: 'active', repeat: 'all', party: '', pay: 'all', cat: '', item: '' },
+    build(R, f, t) {
+      const inR = i => { const d = day(i.date); return d >= f && d <= t && i.docType !== 'estimate'; };
+      let docs = C().invoices.filter(i => inR(i) && has(i.customerName || 'Walk-in Customer', R.party));
+      docs = docs.filter(i => R.status === 'all' || (R.status === 'cancelled') === isCx(i));
+      docs = docs.filter(i => R.type === 'both' || (R.type === 'sale') === (i.docType !== 'return'));
+      // repeat customers are counted over the active sales of the period for the same party
+      const cnt = {}; C().invoices.filter(i => inR(i) && !isCx(i) && i.docType !== 'return').forEach(i => { const k = lc(i.customerId || i.customerName || 'walk-in customer'); cnt[k] = (cnt[k] || 0) + 1; });
+      const kOf = i => lc(i.customerId || i.customerName || 'walk-in customer');
+      if (R.repeat === 'repeat') docs = docs.filter(i => (cnt[kOf(i)] || 0) > 1);
+      if (R.repeat === 'first') docs = docs.filter(i => (cnt[kOf(i)] || 0) === 1);
+      const lineF = !!(R.cat || R.item);
+      const rows = [], ids = []; let sale = 0, ret = 0, dueT = 0, cxN = 0, cxAmt = 0;
+      docs.sort((a, b) => (day(a.date) < day(b.date) ? 1 : day(a.date) > day(b.date) ? -1 : String(b.number).localeCompare(String(a.number))));
+      docs.forEach(i => {
+        let amt = i.total || 0, paid = i.paidAmount || 0, dueV = due(i);
+        if (lineF) {
+          const ls = (i.items || []).filter(it => (!R.cat || catOf(it) === R.cat) && has(it.name, R.item)); if (!ls.length) return;
+          amt = r2(ls.reduce((s, it) => s + lineTot(it), 0)); paid = ''; dueV = '';
+        } else if (R.pay !== 'all') {
+          const d2 = due(i); if (R.pay === 'paid' ? d2 > 0 : R.pay === 'unpaid' ? (i.paidAmount || 0) > 0 : !((i.paidAmount || 0) > 0 && d2 > 0)) return;
+        }
+        const ret1 = i.docType === 'return', cx = isCx(i);
+        if (cx) { cxN++; cxAmt += amt; } else if (ret1) ret += amt; else { sale += amt; dueT += dueV || 0; }
+        rows.push([day(i.date), i.number, i.customerName || 'Walk-in Customer', cx ? 'Cancelled' : ret1 ? 'Credit Note' : 'Sale', ret1 && !cx ? -amt : amt, cx ? '' : paid, cx ? '' : dueV]); ids.push(i.id);
+      });
+      return {
+        ids,
+        summary: [{ l: 'No of Txns', v: String(rows.length) }, { l: 'Total Sale', v: cur() + ' ' + m(sale - ret) }, { l: 'Balance Due', v: cur() + ' ' + m(dueT) }].concat(cxN ? [{ l: 'Cancelled', v: cxN + ' · ' + cur() + ' ' + m(cxAmt) }] : []),
+        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Invoice', k: 'txt', w: 78 }, { t: 'Party', k: 'txt' }, { t: 'Type', k: 'txt', w: 70 }, { t: 'Amount', k: 'money' }, { t: 'Paid', k: 'money' }, { t: 'Balance', k: 'money' }],
+        rows, note: (lineF ? 'With an item or category filter, Amount is the total of the matching item lines only. ' : '') + 'Cancelled invoices are not counted in Total Sale.', empty: 'No sales match.'
+      };
+    }
+  });
+
   def('purchase', {
     title: 'Purchase Report', group: 'Transaction',
     tabs: [{ k: 'party', label: 'Party', text: true, ph: 'Party name' }, { k: 'status', label: 'Payment Status', opts: [['all', 'All'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']] }],
@@ -69,6 +118,7 @@
       return {
         summary: [{ l: 'No of Txns', v: String(r.length) }, { l: 'Total Purchase', v: cur() + ' ' + m(r.reduce((s, p) => s + (p.total || 0), 0)) }, { l: 'Balance Due', v: cur() + ' ' + m(r.reduce((s, p) => s + due(p), 0)) }],
         cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Ref No.', k: 'txt', w: 80 }, { t: 'Party', k: 'txt' }, { t: 'Total', k: 'money', sum: 1 }, { t: 'Paid', k: 'money', sum: 1 }, { t: 'Balance', k: 'money', sum: 1 }],
+        ids: r.map(p => p.id), idAct: 'view-purchase',
         rows: r.map(p => [day(p.date), p.number, p.supplierName || '', p.total || 0, p.paidAmount || 0, due(p)]), empty: 'No purchases in this period.'
       };
     }
@@ -417,7 +467,8 @@
   function tableHTML(mo) {
     const cell = (v, c) => { if (v == null || v === '') return ''; if (c.k === 'date') return K.dmy(v); if (c.k === 'money') return m(v); if (c.k === 'qty') return String(r3(v)); return String(v); };
     const th = `<tr>${mo.cols.map(c => `<th>${h(c.t)}</th>`).join('')}</tr>`;
-    const tr = r => `<tr>${mo.cols.map((c, j) => `<td class="${c.k === 'txt' ? 'l' : 'r'}">${h(cell(r[j], c))}</td>`).join('')}</tr>`;
+    let rowN = -1;
+    const tr = r => { rowN++; const id = mo.ids && mo.ids[rowN]; return `<tr${id ? ` class="rp-tap" data-action="${mo.idAct || 'view-invoice'}" data-id="${h(id)}"` : ''}>${mo.cols.map((c, j) => `<td class="${c.k === 'txt' ? 'l' : 'r'} ${c.t === 'Type' && r[j] === 'Cancelled' ? 'cx' : ''}">${h(cell(r[j], c))}</td>`).join('')}</tr>`; };
     let body = '', n = 0; const LIM = 200;
     if (mo.groups) { mo.groups.forEach(g => { if (n >= LIM) return; body += `<tr class="g"><td colspan="${mo.cols.length}">${h(g.title)}${g.sub ? ' · ' + h(g.sub) : ''}</td></tr>`; g.rows.forEach(r => { if (n++ < LIM) body += tr(r); }); }); }
     else (mo.rows || []).forEach(r => { if (n++ < LIM) body += tr(r); });
@@ -457,6 +508,9 @@
   };
   Object.keys(D).forEach(k => { E.views['rep-' + k] = view(k); });
   // the older screens now open the new ones, so every entry point gets Preview / PDF / Excel
+  E.views['sale-report'] = view('sale');
+  E.openSaleReport = key => { const S = stateOf('sale'); S.range = key || 'month'; C().setView('rep-sale'); };
+  A['sr-open-month'] = () => E.openSaleReport('month'); A['sale-report-week'] = () => E.openSaleReport('lastweek'); A['report-sales'] = () => E.openSaleReport('month');
   const ALIAS = { 'profit-loss': 'pl', 'stock-summary': 'stock', 'low-stock': 'low', 'party-pl': 'ppl', 'item-pl': 'ipl', 'trial-balance': 'trial', 'balance-sheet': 'bsheet' };
   Object.keys(ALIAS).forEach(v => { E.views[v] = view(ALIAS[v]); });
   const go = k => () => C().setView('rep-' + k);
@@ -477,7 +531,7 @@
       const card = (l, v, cls) => `<div class="list-row" style="cursor:default"><div class="list-row-left"><div class="list-row-label">${l}</div></div><div class="list-row-right font-semibold ${cls || ''}">${cur()} ${m(v)}</div></div>`;
       return `<div class="fade-in"><div class="list-group">${card('Total Sales', nt.revenue, 'text-success')}${card('Net Profit', profit, profit >= 0 ? 'text-success' : 'text-danger')}${card('To Collect', nt.receivable, 'text-success')}</div>
         <div class="rp-hint">Every report has a period, filters, preview, PDF and Excel.</div>
-        <div class="section-header">Transaction</div><div class="list-group">${row('Sale Report', 'data-view="sale-report"')}${rv('purchase')}${rv('daybook')}${rv('alltxn')}${rv('pl', 'Profit &amp; Loss')}${rv('cashflow')}${rv('trial')}${rv('bsheet')}</div>
+        <div class="section-header">Transaction</div><div class="list-group">${rv('sale')}${rv('purchase')}${rv('daybook')}${rv('alltxn')}${rv('pl', 'Profit &amp; Loss')}${rv('cashflow')}${rv('trial')}${rv('bsheet')}</div>
         <div class="section-header">Party reports</div><div class="list-group">${rv('pstmt')}${rv('ppl', 'Party Wise Profit &amp; Loss')}${rv('parties')}${rv('pitem')}${rv('pparty')}</div>
         <div class="section-header">Item / Stock reports</div><div class="list-group">${rv('stock')}${rv('ibyparty')}${rv('ipl', 'Item Wise Profit &amp; Loss')}${rv('low')}${rv('idetail')}${rv('icat')}${rv('scat')}</div>
         <div class="section-header">Expense reports</div><div class="list-group">${rv('exp')}${rv('expcat')}</div>

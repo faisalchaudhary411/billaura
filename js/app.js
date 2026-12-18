@@ -207,7 +207,7 @@
   }
 
   // Document kinds: 'sale' (default), 'return' (credit note, reverses a sale), 'estimate' (no effect on books)
-  function docSign(inv) { return inv.docType === 'return' ? -1 : (inv.docType === 'estimate' ? 0 : 1); }
+  function docSign(inv) { return (inv.meta && inv.meta.cancelled) ? 0 : (inv.docType === 'return' ? -1 : (inv.docType === 'estimate' ? 0 : 1)); }
   const EST = { quotation: { k: 'quotation', w: 'Quotation', pre: 'QT', short: 'Quote' }, order: { k: 'order', w: 'Sale Order', pre: 'SO', short: 'Order' }, proforma: { k: 'proforma', w: 'Proforma Invoice', pre: 'PI', short: 'Proforma' } };
   function estOf(x) { const k = x && (x.kind || (x.meta && x.meta.kind)); return EST[k] || EST.quotation; }
   function docWord(inv) { return inv.docType === 'return' ? 'Credit Note' : (inv.docType === 'estimate' ? estOf(inv).w : 'Invoice'); }
@@ -927,7 +927,9 @@
     const paid = inv.paidAmount || 0;
     const isRet = inv.docType === 'return';
     let badge = '';
-    if (inv.docType === 'estimate') {
+    if (inv.meta && inv.meta.cancelled) {
+      badge = '<span class="list-item-badge badge-out">Cancelled</span>';
+    } else if (inv.docType === 'estimate') {
       badge = inv.meta && inv.meta.convertedTo ? `<span class="list-item-badge badge-ok">Invoiced · ${escapeHtml(inv.meta.convertedTo)}</span>` : `<span class="list-item-badge badge-low">${estOf(inv).w}</span>`;
     } else if (isRet) {
       badge = paid >= inv.total ? '<span class="list-item-badge badge-ok">Refunded</span>'
@@ -6037,7 +6039,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const isSale = (inv.docType || 'sale') === 'sale';
     const due = Math.max(0, (inv.total || 0) - (inv.paidAmount || 0));
     const b = (a, l) => `<button data-action="${a}" data-id="${inv.id}">${l}</button>`;
-    sheet(`<div class="sheet-list">${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : ''}${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 ? b('quick-receive', 'Receive Payment') : ''}${isSale ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
+    sheet(`<div class="sheet-list">${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : ''}${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 && !(inv.meta && inv.meta.cancelled) ? b('quick-receive', 'Receive Payment') : ''}${isSale && !(inv.meta && inv.meta.cancelled) ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${inv.docType === 'estimate' ? '' : (inv.meta && inv.meta.cancelled ? b('restore-invoice', 'Undo cancel') : b('cancel-invoice', 'Cancel invoice'))}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
   }
   function openShareSheet(inv) {
     const b = (a, ic, l) => `<button class="ql" data-action="${a}" data-id="${inv.id}"><div class="ql-ic" style="background:#EEF3FA">${ico(ic)}</div><span>${l}</span></button>`;
@@ -6873,6 +6875,32 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'pay-in': openPartyPay('in'); break;
       case 'pay-out': openPartyPay('out'); break;
       case 'quick-receive': { const inv = invoices.find(x => x.id === id); if (inv) { const c = custOfInvoice(inv); closeModal(); if (c && c.id) openReceiveModal(c); else openInvoiceDetail(inv); } break; }
+      case 'cancel-invoice': {
+        const inv = invoices.find(x => x.id === id); if (!inv || inv.docType === 'estimate' || (inv.meta && inv.meta.cancelled)) break;
+        if (!await askConfirm('Cancel ' + docWord(inv).toLowerCase() + ' ' + inv.number + '? It stays in your records as Cancelled, stock is put back, and it no longer counts in sales, balances or reports.')) break;
+        const isRet = inv.docType === 'return', nowC = new Date().toISOString();
+        (inv.items || []).forEach(it => {
+          const p = products.find(x => x.id === it.productId); if (!p) return;
+          const q = Number(it.qty) || 0; p.stock = Math.round((p.stock + (isRet ? -q : q)) * 1000) / 1000; p.updatedAt = nowC;
+          stockMovements.unshift({ id: uid(), productId: p.id, productName: p.name, type: isRet ? 'out' : 'in', qty: q, date: nowC, note: 'Cancelled ' + inv.number });
+        });
+        inv.meta = Object.assign({}, inv.meta, { cancelled: true, cancelledAt: nowC }); inv.updatedAt = nowC;
+        persist(); closeModal(); toast(inv.number + ' cancelled'); render();
+        break;
+      }
+      case 'restore-invoice': {
+        const inv = invoices.find(x => x.id === id); if (!inv || !(inv.meta && inv.meta.cancelled)) break;
+        if (!await askConfirm('Undo the cancel of ' + inv.number + '? Stock is taken out again and it counts in your sales and balances.')) break;
+        const isRet = inv.docType === 'return', nowC = new Date().toISOString();
+        (inv.items || []).forEach(it => {
+          const p = products.find(x => x.id === it.productId); if (!p) return;
+          const q = Number(it.qty) || 0; p.stock = Math.round((p.stock + (isRet ? q : -q)) * 1000) / 1000; p.updatedAt = nowC;
+          stockMovements.unshift({ id: uid(), productId: p.id, productName: p.name, type: isRet ? 'in' : 'out', qty: q, date: nowC, note: 'Restored ' + inv.number });
+        });
+        const m2 = Object.assign({}, inv.meta); delete m2.cancelled; delete m2.cancelledAt; inv.meta = m2; inv.updatedAt = nowC;
+        persist(); closeModal(); toast(inv.number + ' is active again'); render();
+        break;
+      }
       case 'delete-invoice': {
         const inv = invoices.find(x => x.id === id); if (!inv) break;
         if (!await askConfirm('Delete ' + docWord(inv).toLowerCase() + ' ' + inv.number + '? Stock will be adjusted and it goes to the Recycle Bin.')) break;
