@@ -80,9 +80,10 @@
     const status = isEst ? EW.toUpperCase() : (due <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
     const stColor = status === 'PAID' ? '#059669' : status === 'PARTIAL' ? '#d97706' : isEst ? '#6B7280' : '#dc2626';
     const prods = ctx.products || [];
+    const showMrpSave = flag(s, 'printMRP', false);   // "You saved" only counts a real MRP shown on the bill, never the item's list price
     const items = (inv.items || []).map(it => {
       const p = prods.find(x => x.id === it.productId) || {};
-      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: it.desc || p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: Math.max(0, ((p.price || it.price) - it.price)) * (Number(it.qty) || 0) };
+      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: it.desc || p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: showMrpSave && Number(p.mrp) > Number(it.price) ? (Number(p.mrp) - Number(it.price)) * (Number(it.qty) || 0) : 0 };
     });
     const totalQty = items.reduce((a, i) => a + i.qty, 0);
     const sub = items.reduce((a, i) => a + i.amt, 0);
@@ -123,7 +124,10 @@
     const extraF = Object.entries(m.extra || {}).filter(([, v]) => v);
     metaRows.push(...extraF.map(([k, v]) => [esc(k), esc(v)]));
     const metaHTML = metaRows.map(r => `<div class="mr"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
-    const billTo = `<div class="lbl">${isRet ? 'Credit to' : (o.deliveryNote ? 'Deliver to' : 'Bill to')}</div><div class="pn">${esc(m.billingName || inv.customerName || 'Walk-in Customer')}</div>${inv.customerPhone ? `<div class="sm">${esc(inv.customerPhone)}</div>` : ''}${inv.customerAddress ? `<div class="sm">${esc(inv.customerAddress)}</div>` : ''}`;
+    // party contact: the invoice's own copy first, then the saved party (so numbers added later still print)
+    const bParty = (ctx.customers || []).find(c => c.id && c.id === inv.customerId) || (ctx.customers || []).find(c => inv.customerName && c.name === inv.customerName) || {};
+    const bPhone = inv.customerPhone || bParty.phone || '', bAddr = inv.customerAddress || bParty.address || '';
+    const billTo = `<div class="lbl">${isRet ? 'Credit to' : (o.deliveryNote ? 'Deliver to' : 'Bill to')}</div><div class="pn">${esc(m.billingName || inv.customerName || 'Walk-in Customer')}</div>${bPhone ? `<div class="sm">${esc(bPhone)}</div>` : ''}${bAddr ? `<div class="sm">${esc(bAddr)}</div>` : ''}`;
 
     // totals
     const T = [];

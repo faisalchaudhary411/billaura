@@ -4849,7 +4849,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   function brandingOn() { try { return !(settings.hideBranding && HisablyFreemium.hasFeature('themes')); } catch (e) { return true; } }
   function tplCtx() {
-    return { brand: brandingOn(), settings, money, formatDate, amountInWords, products, qrAllowed: !window.HisablyFreemium || HisablyFreemium.effectivePlan().limits.paymentQrOnInvoice };
+    return { brand: brandingOn(), settings, money, formatDate, amountInWords, products, customers, qrAllowed: !window.HisablyFreemium || HisablyFreemium.effectivePlan().limits.paymentQrOnInvoice };
   }
   function tplOK() { if (!window.BillauraTemplates) { toast('Template module not loaded. Refresh the page.'); return false; } return true; }
 
