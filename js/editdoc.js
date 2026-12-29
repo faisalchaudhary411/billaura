@@ -125,6 +125,35 @@
   };
   A['ed-cancel'] = () => { const k = ED && ED.kind; ED = null; C().setView(k === 'pur' ? 'purchases' : 'invoices'); };
 
+  // Rewrite a document's own stock-register rows from its lines: one row per item, note "Invoice N" / "Return N" / "Purchase N".
+  function rebuildMoves(d, lines, pur) {
+    const mv = C().stockMovements, num = d.number;
+    const word = pur ? 'Purchase' : (d.docType === 'return' ? 'Return' : 'Invoice');
+    const re = new RegExp('^(Invoice|Return|Purchase|Edit)\\s+' + String(num).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+    let when = null;
+    for (let i = mv.length - 1; i >= 0; i--) if (re.test(String(mv[i].note || ''))) { if (!when || String(mv[i].date) < when) when = mv[i].date; mv.splice(i, 1); }
+    const sum = {}; (lines || []).forEach(l => { if (l.productId) sum[l.productId] = (sum[l.productId] || 0) + (Number(l.qty) || 0); });
+    Object.keys(sum).forEach(id => {
+      const p = C().products.find(x => x.id === id), q = Math.round(sum[id] * 1000) / 1000; if (!p || !(q > 0)) return;
+      mv.unshift({ id: C().uid(), productId: id, productName: p.name, type: (pur || d.docType === 'return') ? 'in' : 'out', qty: q, date: when || new Date().toISOString(), note: word + ' ' + num });
+    });
+  }
+  E.rebuildDocMoves = rebuildMoves;
+  // one-time clean-up of "Edit N" rows made by older versions
+  E.fixEditRows = function () {
+    const c = window.BillauraCore; if (!c || !c.settings || !c.stockMovements || !c.invoices) return false;
+    if (c.settings.editRowsFixed) return true;
+    const nums = new Set(); c.stockMovements.forEach(m => { const x = /^Edit\s+(\S+)$/.exec(String(m.note || '')); if (x) nums.add(x[1]); });
+    nums.forEach(n => {
+      const inv = c.invoices.find(x => x.number === n), pu = !inv && c.purchases.find(x => x.number === n), d = inv || pu; if (!d) return;
+      if (inv && inv.meta && inv.meta.cancelled) return;
+      if (inv && inv.docType === 'estimate') return;
+      rebuildMoves(d, d.items, !!pu);
+    });
+    c.settings.editRowsFixed = true; if (nums.size) c.persist();
+    return true;
+  };
+  (function () { let tries = 0; const t = setInterval(() => { if (++tries > 40 || E.fixEditRows()) clearInterval(t); }, 500); })();
   A['ed-save'] = () => {
     if (!ED) return; const d = find(ED.kind, ED.id); if (!d) return;
     const pur = ED.kind === 'pur', est = ED.type === 'estimate';
@@ -141,8 +170,9 @@
         const delta = r2((newE[id] || 0) - (oldE[id] || 0)); if (!delta) return;
         const p = C().products.find(x => x.id === id); if (!p) return;
         p.stock = r2((p.stock || 0) + delta); p.updatedAt = now;
-        C().stockMovements.unshift({ id: C().uid(), productId: id, productName: p.name, type: delta > 0 ? 'in' : 'out', qty: Math.abs(delta), date: now, note: 'Edit ' + d.number });
       });
+      // the register shows the document once, with its current quantities (no separate "Edit" rows)
+      rebuildMoves(d, lines, pur);
     }
     // ---- party ----
     const name = ED.party.trim(), phone = ED.phone.trim();
