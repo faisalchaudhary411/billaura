@@ -83,15 +83,15 @@
     const showMrpSave = flag(s, 'printMRP', false);   // "You saved" only counts a real MRP shown on the bill, never the item's list price
     const items = (inv.items || []).map(it => {
       const p = prods.find(x => x.id === it.productId) || {};
-      return { name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: it.desc || p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: showMrpSave && Number(p.mrp) > Number(it.price) ? (Number(p.mrp) - Number(it.price)) * (Number(it.qty) || 0) : 0 };
+      return { img: (ctx.photo && it.productId) ? ctx.photo(it.productId) : '', name: it.name, qty: Number(it.qty) || 0, unit: it.unit || p.unit || '', price: Number(it.price) || 0, mrp: p.mrp || p.price || 0, desc: it.desc || p.desc || '', amt: (Number(it.price) || 0) * (Number(it.qty) || 0), save: showMrpSave && Number(p.mrp) > Number(it.price) ? (Number(p.mrp) - Number(it.price)) * (Number(it.qty) || 0) : 0 };
     });
     const totalQty = items.reduce((a, i) => a + i.qty, 0);
     const sub = items.reduce((a, i) => a + i.amt, 0);
-    const showSNo = flag(s, 'printSNo', true), showUOM = flag(s, 'printUOM', true), showMRP = flag(s, 'printMRP', false) && !o.deliveryNote, showDesc = flag(s, 'printItemDesc', true);
+    const showSNo = flag(s, 'printSNo', true), showUOM = flag(s, 'printUOM', true), showMRP = flag(s, 'printMRP', false) && !o.deliveryNote, showDesc = flag(s, 'printItemDesc', true), showImg = flag(s, 'printItemImg', true);
     const showPrices = !o.deliveryNote;
     const cols = [];
     if (showSNo) cols.push(['#', 'n', (i, k) => k + 1]);
-    cols.push(['Item name', 'l', i => esc(i.name) + (showDesc && i.desc ? `<div class="d">${esc(i.desc)}</div>` : '')]);
+    cols.push(['Item name', 'l', i => (showImg && i.img ? `<img class="ti" src="${esc(i.img)}" crossorigin="anonymous" alt="">` : '') + `<div class="tn">` + esc(i.name) + (showDesc && i.desc ? `<div class="d">${esc(i.desc)}</div>` : '') + `</div>`]);
     cols.push(['Qty', 'r', i => esc(i.qty) + (showUOM && i.unit ? ' ' + esc(i.unit) : '')]);
     if (showPrices) {
       if (showMRP) cols.push(['MRP', 'r', i => num(i.mrp)]);
@@ -177,7 +177,7 @@ body{width:${W}px;min-height:${H}px;padding:${land ? 28 : 36}px ${land ? 36 : 40
 table{width:100%;border-collapse:collapse}
 th{font-size:${fs - 1.5}px;text-align:left;padding:9px 10px;letter-spacing:.03em}
 td{padding:9px 10px;vertical-align:top}
-.r{text-align:right}.n{width:34px;color:#8a93a6}.b{font-weight:700}.d{font-size:${fs - 2}px;color:#6b7488}
+.r{text-align:right}.n{width:34px;color:#8a93a6}.b{font-weight:700}.d{font-size:${fs - 2}px;color:#6b7488}.ti{float:left;width:34px;height:34px;object-fit:cover;border-radius:4px;margin-right:8px}.tn{overflow:hidden;min-height:34px}
 tr{break-inside:avoid}thead{display:table-header-group}
 .sumrow td{font-weight:700;border-top:1px solid #d9deea}
 .bottom{display:flex;gap:26px;margin-top:18px;align-items:flex-start;break-inside:avoid}

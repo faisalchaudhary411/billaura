@@ -5,6 +5,7 @@
   const E = window.BillauraExt; if (!E) return;
   const C = () => window.BillauraCore, A = E.actions;
   const h = s => C().escapeHtml(s), m = n => C().money(n), cur = () => C().settings.currency || 'Rs';
+  const thumb = p => { const u = C().photoSrc ? C().photoSrc(p.id) : ''; return u ? `<img class="th-img" src="${h(u)}" alt="" loading="lazy">` : `<span class="th-img th-ph">${h(String(p.name || '?').trim().charAt(0).toUpperCase())}</span>`; };
   const on = () => ['trending', 'modern'].includes(document.documentElement.dataset.look) && !(E.simple && E.simple());
   const ico = n => C().ico(n) || '';
   const can = p => !p || C().can(p);
@@ -52,7 +53,7 @@
     }
     if (TAB === 'items') {
       const ps = c.products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-      return ps.length ? ps.map(p => `<div class="tr-row" data-action="tr-item" data-id="${h(p.id)}"><div class="tr-grow"><b>${h(p.name)}</b><small>Sale ${cur()} ${m(p.price)}${can('items_edit') ? ' · Cost ' + cur() + ' ' + m(p.cost || 0) : ''}</small></div><div style="text-align:right"><div class="tr-lbl">In stock</div><b style="color:${(p.stock || 0) <= 0 ? '#EF1A3C' : '#13B97A'}">${p.stock || 0}${p.unit ? ' ' + h(p.unit) : ''}</b></div></div>`).join('') : '<div class="art-empty"><div>No items yet.</div></div>';
+      return ps.length ? ps.map(p => `<div class="tr-row" data-action="tr-item" data-id="${h(p.id)}">${thumb(p)}<div class="tr-grow"><b>${h(p.name)}</b><small>Sale ${cur()} ${m(p.price)}${can('items_edit') ? ' · Cost ' + cur() + ' ' + m(p.cost || 0) : ''}</small></div><div style="text-align:right"><div class="tr-lbl">In stock</div><b style="color:${(p.stock || 0) <= 0 ? '#EF1A3C' : '#13B97A'}">${p.stock || 0}${p.unit ? ' ' + h(p.unit) : ''}</b></div></div>`).join('') : '<div class="art-empty"><div>No items yet.</div></div>';
     }
     const l = txns().filter(t => !q || t.name.toLowerCase().includes(q) || String(t.no).toLowerCase().includes(q)).slice(0, 80);
     return l.length ? l.map(txnCard).join('') : `<div class="art-empty">${ico('receipt')}<div>No transactions yet.<br>Tap <b>Add Sale</b> to create your first invoice.</div></div>`;
@@ -225,16 +226,16 @@
     html() {
       const c = C(), p = c.products.find(x => x.id === IT); if (!p) return '<div class="doc-empty" style="padding:24px">Item not found.</div>';
       const rows = [];
-      c.invoices.forEach(i => (i.items || []).forEach(l => { if (l.productId === p.id && i.docType !== 'estimate') rows.push({ n: i.docType === 'return' ? 'Sale Return' : 'Sale', d: i.date, q: l.qty, a: (l.price || 0) * l.qty, u: p.unit }); }));
-      c.purchases.forEach(i => (i.items || []).forEach(l => { if (l.productId === p.id) rows.push({ n: 'Purchase', d: i.date, q: l.qty, a: (l.price || 0) * l.qty, u: p.unit }); }));
-      c.stockMovements.forEach(mv => { if (mv.productId === p.id && !/^(Invoice|Return|Purchase|Sale)/.test(mv.note || '')) rows.push({ n: /^Edit/.test(mv.note || '') ? 'Edit' : 'Adjustment', d: mv.date, q: (mv.type === 'in' ? '+' : '-') + mv.qty, a: null, u: p.unit }); });
+      c.invoices.forEach(i => (i.items || []).forEach(l => { if (l.productId === p.id && i.docType !== 'estimate') rows.push({ k: 'inv', no: i.number, n: i.docType === 'return' ? 'Sale Return' : 'Sale', d: i.date, q: l.qty, a: (l.price || 0) * l.qty, u: p.unit }); }));
+      c.purchases.forEach(i => (i.items || []).forEach(l => { if (l.productId === p.id) rows.push({ k: 'pur', no: i.number, n: 'Purchase', d: i.date, q: l.qty, a: (l.price || 0) * l.qty, u: p.unit }); }));
+      c.stockMovements.forEach(mv => { if (mv.productId === p.id && !/^(Invoice|Return|Purchase|Sale)/.test(mv.note || '')) rows.push({ k: (E.docRef && E.docRef(mv.note)) ? E.docRef(mv.note).kind : 'reg', no: (E.docRef && E.docRef(mv.note)) ? E.docRef(mv.note).no : '', n: /^Edit/.test(mv.note || '') ? 'Edit' : 'Adjustment', d: mv.date, q: (mv.type === 'in' ? '+' : '-') + mv.qty, a: null, u: p.unit }); });
       rows.sort((a, z) => new Date(z.d) - new Date(a.d));
       const st = Number(p.stock) || 0, canEdit = can('items_edit');
-      return `<div class="fade-in tr-itd"><div class="tr-itd-top"><div class="tr-itd-name">${h(p.name)}</div><div class="tr-itd-grid">
+      return `<div class="fade-in tr-itd"><div class="tr-itd-top"><div class="tr-itd-name">${thumb(p)}${h(p.name)}</div><div class="tr-itd-grid">
         <div><span>Sale Price</span><b>${cur()} ${m(p.price)}</b></div>${canEdit ? `<div><span>Purchase Price</span><b>${cur()} ${m(p.cost || 0)}</b></div>` : '<div></div>'}<div><span>In Stock</span><b style="color:${st < 0 ? '#E0334F' : '#1F2433'}">${st}</b></div>
         ${canEdit ? `<div><span>Stock Value</span><b>${cur()} ${m(Math.max(0, st) * (p.cost || 0))}</b></div>` : ''}</div></div>
         <div class="tr-itd-h">Stock Transactions</div><div class="tr-itd-cols"><span>Transactions</span><span>Quantity</span><span>Total Amount</span></div>
-        ${rows.length ? rows.slice(0, 100).map(r => `<div class="tr-itd-row"><div><b>${h(r.n)}</b><small>${h(new Date(r.d).toLocaleDateString('en-GB'))}</small></div><b>${h(String(r.q))}${r.u ? ' ' + h(r.u) : ''}</b><b>${r.a == null ? '' : cur() + ' ' + m(r.a)}</b></div>`).join('') : '<div class="art-empty"><div>No transactions yet.</div></div>'}
+        ${rows.length ? rows.slice(0, 100).map(r => `<div class="tr-itd-row" ${r.k === 'reg' ? `data-action="stk-open" data-id="${h(p.id)}"` : `data-action="dl-doc" data-k="${r.k}" data-no="${h(r.no)}"`}><div><b>${h(r.n)}${r.no ? ' ' + h(r.no) : ''}</b><small>${h(new Date(r.d).toLocaleDateString('en-GB'))}</small></div><b>${h(String(r.q))}${r.u ? ' ' + h(r.u) : ''}</b><b>${r.a == null ? '' : cur() + ' ' + m(r.a)}</b></div>`).join('') : '<div class="art-empty"><div>No transactions yet.</div></div>'}
         <div style="height:90px"></div></div>
         ${canEdit ? `<div class="tr-fabs" style="justify-content:center"><button class="tr-pay-btn" data-action="tr-adjust" data-id="${h(p.id)}">Adjust Stock</button></div>` : ''}`;
     }

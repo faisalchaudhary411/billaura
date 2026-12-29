@@ -91,3 +91,24 @@
   };
   E.pinchApply = apply;
 })();
+
+/* Print-settings template preview (.tpl-preview) gets the same pinch / double-tap zoom as every other preview. */
+(function () {
+  const E = window.BillauraExt; if (!E) return;
+  const prev = E.afterRender;
+  E.afterRender = function (view, el) {
+    if (prev) { try { prev.apply(this, arguments); } catch (e) { console.error(e); } }
+    document.querySelectorAll('.tpl-preview:not([data-pz])').forEach(box => {
+      const f = box.querySelector('iframe'); if (!f || !E.pinchZoom) return;
+      box.dataset.pz = 1;
+      const W = 794, H = 1123, fit = Math.min(1, (box.clientWidth || 340) / W);
+      const paper = document.createElement('div');
+      paper.className = 'tv-paper'; paper.dataset.w = W; paper.dataset.h = H; paper.dataset.fit = fit;
+      paper.style.cssText = 'width:' + (W * fit) + 'px;height:' + (H * fit) + 'px';
+      box.style.height = 'auto'; box.style.overflow = 'visible';
+      box.appendChild(paper); paper.appendChild(f);
+      f.style.transform = 'scale(' + fit + ')'; f.style.transformOrigin = '0 0';
+      let z = 1; E.pinchZoom(box, () => z, v => { z = v; });
+    });
+  };
+})();

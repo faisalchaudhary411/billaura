@@ -7,6 +7,7 @@
   const C = () => window.BillauraCore, H = () => E.helpers, A = E.actions;
   const h = s => C().escapeHtml(s), r2 = n => C().round2(n), S = () => C().settings, cur = () => S().currency || 'Rs';
   const toast = t => C().toast(t), m = n => C().money(n);
+  const nextNo = () => { let mx = 1000; (arr() || []).forEach(g => { const m = String(g.number).match(/(\d+)\s*$/); if (m) mx = Math.max(mx, +m[1]); }); return Math.max(mx + 1, (S().dcCounter || 1001)); };
   const arr = () => (S().challans = Array.isArray(S().challans) ? S().challans : []);
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const TL = () => E.slipTools;
@@ -30,7 +31,7 @@
     const PP = E.paper(), s = S(), col = s.invoiceColor || '#2A5BD7', W = PP.w, Hh = PP.h, K = PP.w / 559, P = d.showPrices;
     const logo = s.logo ? `<img src="${h(s.logo)}" style="height:60px;max-width:120px;object-fit:contain" alt="">` : '';
     const addr = [s.address, s.city].filter(Boolean).join(', ');
-    const rows = d.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${h(l.name)}</td><td class="q">${h(qt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td>${P ? `<td class="q">${h(m(l.price || 0))}</td><td class="q">${h(m((Number(l.qty) || 0) * (Number(l.price) || 0)))}</td>` : ''}</tr>`).join('');
+    const rows = d.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${E.itemImg ? E.itemImg(l) : ''}${h(l.name)}</td><td class="q">${h(qt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td>${P ? `<td class="q">${h(m(l.price || 0))}</td><td class="q">${h(m((Number(l.qty) || 0) * (Number(l.price) || 0)))}</td>` : ''}</tr>`).join('');
     const pad = Math.max(0, Math.floor(7 - (794 - Hh / K) / 31) - d.lines.length), cols = P ? 5 : 3;
     const empty = Array.from({ length: pad }, () => `<tr class="e">${'<td>&nbsp;</td>'.repeat(cols)}</tr>`).join('');
     const totQty = r2(d.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
@@ -89,7 +90,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     title: () => DC && DC.id ? 'Edit ' + DC.number : 'New Delivery Challan', perm: 'sales',
     html() {
       if (!DC) DC = blank();
-      const info = DC.id ? `${DC.number} · ${fd(DC.date)} ${ft(DC.date)}` : `${'DC-' + (S().dcCounter || 1001)} · date &amp; time added automatically`;
+      const info = DC.id ? `${DC.number} · ${fd(DC.date)} ${ft(DC.date)}` : `${'DC-' + nextNo()} · date &amp; time added automatically`;
       return `<div class="fade-in" style="padding:12px 16px 100px">
         <div class="doc-card"><div class="text-sm text-secondary">From: <b>${h(S().businessName || 'My Business')}</b> · ${info}</div></div>
         <div class="doc-card"><label class="form-label">Customer</label><input class="form-input" id="dcCust" list="dcCustL" value="${h(DC.customerName)}" placeholder="Customer name" data-in="dc-cust" autocomplete="off"><datalist id="dcCustL">${C().customers.slice(0, 400).map(x => `<option value="${h(x.name)}">`).join('')}</datalist>
@@ -111,7 +112,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     if (!DC.customerName.trim()) return toast('Enter the customer name');
     DC.customerName = DC.customerName.trim(); DC.maker = (DC.maker || '').trim(); if (!C().isStaff() && DC.maker) S().gpMaker = DC.maker;
     if (DC.id) { const i = arr().findIndex(x => x.id === DC.id); if (i >= 0) arr()[i] = DC; }
-    else { DC.id = C().uid(); DC.number = 'DC-' + (S().dcCounter || 1001); S().dcCounter = (S().dcCounter || 1001) + 1; DC.date = new Date().toISOString(); DC.status = 'open'; arr().unshift(DC); }
+    else { DC.id = C().uid(); { const n = nextNo(); DC.number = 'DC-' + n; S().dcCounter = n + 1; } DC.date = new Date().toISOString(); DC.status = 'open'; arr().unshift(DC); }
     const saved = DC; DC = null; try { E.audit && E.audit('challan', 'Delivery challan ' + saved.number + ' for ' + saved.customerName); } catch (e) {}
     C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['dc-convert']({ dataset: { id: saved.id } }); return; } C().setView('dc-list', { replace: true }); setTimeout(() => A['dc-open']({ dataset: { id: saved.id } }), 250);
   };

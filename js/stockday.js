@@ -124,12 +124,14 @@
     if (r.bought) bits.push(`<span class="dl-b i">Purchased ${q3(r.bought)}</span>`);
     if (r.returned && !r.retQty) bits.push(`<span class="dl-b i">Returned in ${q3(r.returned)}</span>`);
     if (r.other) bits.push(`<span class="dl-b o">${r.other > 0 ? 'Added' : 'Removed'} ${q3(Math.abs(r.other))}</span>`);
+    const seen = new Set(), docs = (r.moves || []).map(mv => { const d = E.docRef ? E.docRef(mv.note) : null; if (!d || seen.has(d.no)) return ''; seen.add(d.no); return E.docChip(mv.note); }).join('');
+    const docsH = docs ? `<div class="dl-bits">${docs}</div>` : '';
     const open = r.open != null ? q3(r.open) : '—', close = r.close != null ? q3(r.close) : '—';
     const pf = money && (r.sale || r.costNet) ? `<div class="dl-pl ${r.profit < 0 ? 'neg' : 'pos'}">${cur()} ${mny(r.sale)} sale · ${r.profit < 0 ? 'Loss' : 'Profit'} ${cur()} ${mny(r.profit)}${r.noCost ? ' <em title="No purchase price saved">*</em>' : ''}</div>` : '';
     return `<div class="dl-row" ${r.pid ? `data-action="stk-open" data-id="${h(r.pid)}"` : ''}>
       <div class="dl-top"><b class="dl-nm">${h(r.name)}</b>${r.pid ? '<span class="dl-go">Register ›</span>' : ''}</div>
       <div class="dl-flow"><span>Opening <b>${open}</b></span><span class="in">In <b>${r.inn ? '+' + q3(r.inn) : '0'}</b></span><span class="out">Out <b>${r.out ? '−' + q3(r.out) : '0'}</b></span><span>Closing <b>${close}</b></span></div>
-      ${bits.length ? `<div class="dl-bits">${bits.join('')}</div>` : ''}${pf}</div>`;
+      ${bits.length ? `<div class="dl-bits">${bits.join('')}</div>` : ''}${docsH}${pf}</div>`;
   }
   const listHTML = D => {
     const f = filtered(D), money = canMoney();

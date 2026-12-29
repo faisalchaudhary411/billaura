@@ -7,6 +7,8 @@
   const C = () => window.BillauraCore, H = () => E.helpers, A = E.actions;
   const h = s => C().escapeHtml(s), r2 = n => C().round2(n), S = () => C().settings;
   const toast = t => C().toast(t);
+  // next number never repeats: it is above both the saved counter and every number already used
+  const nextNo = () => { let mx = 1000; (arr() || []).forEach(g => { const m = String(g.number).match(/(\d+)\s*$/); if (m) mx = Math.max(mx, +m[1]); }); return Math.max(mx + 1, (S().gpCounter || 1001)); };
   const arr = () => (S().gatePasses = Array.isArray(S().gatePasses) ? S().gatePasses : []);
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const T = () => window.BillauraTemplates;
@@ -30,7 +32,7 @@
     const s = S(), PP = paper(), W = PP.w, small = PP.mm < 70, f = small ? 11 : 12.5;
     const logo = s.logo ? `<img src="${h(s.logo)}" style="max-height:${small ? 34 : 46}px;max-width:90%;object-fit:contain;display:block;margin:0 auto 4px" alt="">` : '';
     const addr = [s.address, s.city].filter(Boolean).join(', ');
-    const rows = o.lines.map((l, i) => `<div class="it"><div>${i + 1}. ${h(l.name)}</div><div class="r">${h(qtyTxt(l.qty))}${l.unit ? ' ' + h(l.unit) : ''}${o.price ? ` × ${h(C().money(l.price || 0))} = <b>${h(C().money((Number(l.qty) || 0) * (Number(l.price) || 0)))}</b>` : ''}</div></div>`).join('');
+    const rows = o.lines.map((l, i) => `<div class="it"><div>${i + 1}. ${E.itemImg(l, 22)}${h(l.name)}</div><div class="r">${h(qtyTxt(l.qty))}${l.unit ? ' ' + h(l.unit) : ''}${o.price ? ` × ${h(C().money(l.price || 0))} = <b>${h(C().money((Number(l.qty) || 0) * (Number(l.price) || 0)))}</b>` : ''}</div></div>`).join('');
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${h(o.title)} ${h(o.number)}</title><style>
 *{box-sizing:border-box}html,body{margin:0;background:#fff}body{width:${W}px;padding:6px ${small ? 4 : 8}px 14px;font-family:'Segoe UI',Roboto,Arial,'Noto Naskh Arabic',sans-serif;color:#000;font-size:${f}px;line-height:1.35}
 @page{size:${PP.mm}mm auto;margin:0}.c{text-align:center}.b{font-weight:800}.big{font-size:${f + 5}px;font-weight:800;letter-spacing:.04em}hr{border:0;border-top:1px dashed #000;margin:6px 0}
@@ -64,7 +66,7 @@ ${(o.sigs || []).map(x => `<div class="sg">${h(x)}</div>`).join('')}
     const PP = paper(), W = PP.w, Hh = PP.h, K = PP.w / 559;
     const logo = s.logo ? `<img src="${h(s.logo)}" style="height:64px;max-width:120px;object-fit:contain" alt="">` : '';
     const addr = [s.address, s.city].filter(Boolean).join(', ');
-    const rows = g.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${h(l.name)}</td><td class="q">${h(qtyTxt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td></tr>`).join('');
+    const rows = g.lines.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${E.itemImg(l)}${h(l.name)}</td><td class="q">${h(qtyTxt(l.qty))}${l.unit ? ' <small>' + h(l.unit) + '</small>' : ''}</td></tr>`).join('');
     const pad = Math.max(0, Math.floor(8 - (794 - Hh / K) / 31) - g.lines.length);
     const empty = Array.from({ length: pad }, () => '<tr class="e"><td class="c">&nbsp;</td><td></td><td></td></tr>').join('');
     const totQty = r2(g.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
@@ -108,6 +110,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); }
   async function toCanvas(g) { const r = await T().renderRaw(slipHTML(g), 2); return r.canvas; }
   // shared by the Delivery Challan screen
+  E.itemImg = (l, px) => { try { const u = l && l.productId && C().photoSrc ? C().photoSrc(l.productId) : ''; if (!u || C().settings.printItemImg === false) return ''; return `<img src="${h(u)}" crossorigin="anonymous" alt="" style="float:left;width:${px || 34}px;height:${px || 34}px;object-fit:cover;border-radius:4px;margin-right:8px">`; } catch (e) { return ''; } };
   E.slipTools = {
     print: html => T().printHTML(html),
     async pdf(b, name) { const r = await T().renderRaw(b, 2), cv = r.canvas, { jsPDF } = window.jspdf, mmW = b.mm || 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
@@ -138,7 +141,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     const isEst = inv.docType === 'estimate', ex = arr().find(x => x.invoiceNo === inv.number || x.sourceNo === inv.number);
     if (ex) { C().closeModal(); toast('Gate pass ' + ex.number + ' already made for this invoice'); setTimeout(() => A['gp-open']({ dataset: { id: ex.id } }), 250); return; }
     GP = blank(); GP.buyerName = inv.customerName || ''; GP.buyerPhone = inv.customerPhone || ''; if (isEst) GP.sourceNo = inv.number; else GP.invoiceNo = inv.number;
-    GP.lines = (inv.items || []).filter(it => (Number(it.qty) || 0) > 0).map(it => { const p = C().products.find(x => x.id === it.productId); return { name: it.name, qty: it.qty, unit: (p && p.unit) || it.unit || '' }; });
+    GP.lines = (inv.items || []).filter(it => (Number(it.qty) || 0) > 0).map(it => { const p = C().products.find(x => x.id === it.productId); return { productId: it.productId, name: it.name, qty: it.qty, unit: (p && p.unit) || it.unit || '' }; });
     C().closeModal(); H().go('gp-edit');
   };
 
@@ -149,7 +152,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     title: () => GP && GP.id ? 'Edit ' + GP.number : 'New Gate Pass', perm: 'sales',
     html() {
       if (!GP) GP = blank();
-      const s = S(), preview = GP.id ? `${GP.number} · ${fmtDate(GP.date)} ${fmtTime(GP.date)}` : `${'GP-' + (s.gpCounter || 1001)} · ${fmtDate(new Date().toISOString())} (date &amp; time added automatically)`;
+      const s = S(), preview = GP.id ? `${GP.number} · ${fmtDate(GP.date)} ${fmtTime(GP.date)}` : `${'GP-' + nextNo()} · ${fmtDate(new Date().toISOString())} (date &amp; time added automatically)`;
       return `<div class="fade-in" style="padding:12px 16px 100px">
         <div class="doc-card"><div class="text-sm text-secondary">Seller: <b>${h(s.businessName || 'My Business')}</b> (from your profile) · ${preview}</div></div>
         <div class="doc-card"><label class="form-label">Buyer name</label><input class="form-input" id="gpBuyer" list="gpBuyerL" value="${h(GP.buyerName)}" placeholder="Name of the party taking the goods" data-in="gp-buyer" autocomplete="off"><datalist id="gpBuyerL">${C().customers.slice(0, 400).map(x => `<option value="${h(x.name)}">`).join('')}</datalist>
@@ -170,7 +173,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
     GP.buyerName = GP.buyerName.trim(); GP.maker = (GP.maker || '').trim();
     if (!C().isStaff() && GP.maker) S().gpMaker = GP.maker;
     if (GP.id) { const i = arr().findIndex(x => x.id === GP.id); if (i >= 0) arr()[i] = GP; }
-    else { GP.id = C().uid(); GP.number = 'GP-' + (S().gpCounter || 1001); S().gpCounter = (S().gpCounter || 1001) + 1; GP.date = new Date().toISOString(); arr().unshift(GP); }
+    else { GP.id = C().uid(); { const n = nextNo(); GP.number = 'GP-' + n; S().gpCounter = n + 1; } GP.date = new Date().toISOString(); arr().unshift(GP); }
     const saved = GP; GP = null; try { E.audit && E.audit('gatepass', 'Gate pass ' + saved.number + ' for ' + saved.buyerName); } catch (e) {}
     C().persist(); toast('Saved ' + saved.number); if (thenInv) { A['gp-invoice']({ dataset: { id: saved.id } }); return; } C().setView('gp-list', { replace: true }); setTimeout(() => A['gp-open']({ dataset: { id: saved.id } }), 250);
   };

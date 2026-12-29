@@ -121,10 +121,10 @@
     if (pur) {
       (d.items || []).forEach(it => { const p = prods.find(x => x.id === it.productId); if (p) p.stock = C().round2((p.stock || 0) - (it.qty || 0)); });
       try { const k = 'sb_recycle_v1', t = JSON.parse(localStorage.getItem(k) || '[]'); t.unshift({ id: C().uid(), kind: 'purchase', obj: d, at: new Date().toISOString() }); localStorage.setItem(k, JSON.stringify(t.slice(0, 200))); } catch (e) {}
-      const i = C().purchases.findIndex(x => x.id === d.id); if (i >= 0) C().purchases.splice(i, 1);
+      const i = C().purchases.findIndex(x => x.id === d.id); if (i >= 0) C().purchases.splice(i, 1); C().purgeMoves(d.number);
     } else {
       if (d.docType !== 'estimate') (d.items || []).forEach(it => { const p = prods.find(x => x.id === it.productId); if (p) p.stock = (p.stock || 0) + (d.docType === 'return' ? -it.qty : it.qty); });
-      C().trashInvoice(d);
+      C().trashInvoice(d); C().purgeMoves(d.number);
     }
     C().persist(); C().toast('Deleted'); const k = TV.kind; TV = null; C().setView(k === 'pur' ? 'purchases' : 'invoices');
   };

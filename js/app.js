@@ -211,6 +211,14 @@
   const EST = { quotation: { k: 'quotation', w: 'Quotation', pre: 'QT', short: 'Quote' }, order: { k: 'order', w: 'Sale Order', pre: 'SO', short: 'Order' }, proforma: { k: 'proforma', w: 'Proforma Invoice', pre: 'PI', short: 'Proforma' } };
   function estOf(x) { const k = x && (x.kind || (x.meta && x.meta.kind)); return EST[k] || EST.quotation; }
   function docWord(inv) { return inv.docType === 'return' ? 'Credit Note' : (inv.docType === 'estimate' ? estOf(inv).w : 'Invoice'); }
+  // Remove every stock-register row that belongs to a deleted document (matched by its number in the note)
+  function purgeMoves(number) {
+    const n = String(number || '').trim(); if (!n) return 0;
+    const re = new RegExp('(^|[^A-Za-z0-9-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Za-z0-9-])');
+    let k = 0;
+    for (let i = stockMovements.length - 1; i >= 0; i--) { if (re.test(String(stockMovements[i].note || ''))) { stockMovements.splice(i, 1); k++; } }
+    return k;
+  }
   function nextDocNumber(prefix) {
     let mx = 1000;
     invoices.forEach(i => {
@@ -3227,7 +3235,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   // ---------- Toggle row helper ----------
   function toggleRow(label, key, opts = {}) {
-    const on = !!settings[key];
+    const on = key === 'printItemImg' && settings[key] === undefined ? true : !!settings[key];
     const info = opts.info ? ` <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>` : '';
     const crown = opts.premium ? ` <span class="premium-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg></span>` : '';
     return `<div class="list-row" data-action="toggle-setting" data-key="${key}" style="cursor:pointer">
@@ -3425,6 +3433,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${toggleRow('Units of Measurement', 'printUOM', { info: true })}
         ${toggleRow('MRP', 'printMRP', { info: true })}
         ${toggleRow('Description', 'printItemDesc', { info: true })}
+        ${toggleRow('Item picture', 'printItemImg', { info: true })}
       </div>
       <div class="section-title">Totals & Taxes</div>
       <div class="list-group">
@@ -4849,7 +4858,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   function brandingOn() { try { return !(settings.hideBranding && HisablyFreemium.hasFeature('themes')); } catch (e) { return true; } }
   function tplCtx() {
-    return { brand: brandingOn(), settings, money, formatDate, amountInWords, products, customers, qrAllowed: !window.HisablyFreemium || HisablyFreemium.effectivePlan().limits.paymentQrOnInvoice };
+    return { brand: brandingOn(), settings, money, formatDate, amountInWords, products, customers, photo: photoSrc, qrAllowed: !window.HisablyFreemium || HisablyFreemium.effectivePlan().limits.paymentQrOnInvoice };
   }
   function tplOK() { if (!window.BillauraTemplates) { toast('Template module not loaded. Refresh the page.'); return false; } return true; }
 
@@ -5151,7 +5160,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   const HEADER_ALIASES = {
     name: ['name', 'product', 'product name', 'item', 'item name', 'title', 'party name'],
-    category: ['category', 'group', 'type', 'department'],
+    category: ['category', 'group', 'type', 'department', 'item category', 'category name', 'item group', 'item type', 'product category', 'product group', 'categories', 'cat', 'group name', 'sub category', 'subcategory', 'item category name'],
     price: ['selling price', 'price', 'sale price', 'sell price', 'rate', 'mrp', 'retail price'],
     cost: ['cost price', 'cost', 'purchase price', 'buying price', 'buy price'],
     stock: ['stock', 'qty', 'quantity', 'opening stock', 'in stock', 'opening stock quantity', 'opening stock qty', 'current stock quantity', 'current stock qty', 'current stock', 'closing stock'],
@@ -5185,6 +5194,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const i = header.findIndex(h => names.includes(h));
       if (i >= 0) col[key] = i;
     });
+    if (col.category == null) { const used = new Set(Object.values(col)); const ci = header.findIndex((h, i) => !used.has(i) && /categor|group/.test(h)); if (ci >= 0) col.category = ci; }
     if (col.name == null) return { error: 'Could not find a "Name" column. Download the template to see the expected columns.' };
 
     const get = (r, k) => (col[k] == null ? undefined : String(r[col[k]] == null ? '' : r[col[k]]).trim());
@@ -5324,7 +5334,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         <div class="stat-card"><div class="stat-label">Updated</div><div class="stat-value primary">${plan.updates.length}</div></div>
         <div class="stat-card"><div class="stat-label">Skipped</div><div class="stat-value ${plan.skipped.length ? 'danger' : ''}">${plan.skipped.length}</div></div>
       </div>
-      ${cats.length ? `<p class="text-sm text-secondary mb-8">New categories: ${cats.map(escapeHtml).join(', ')}</p>` : ''}
+      ${cats.length ? `<p class="text-sm text-secondary mb-8">New categories (${cats.length}): ${cats.map(escapeHtml).join(', ')}</p>` : (plan.colsFound.includes('category') ? '' : `<p class="text-sm mb-8" style="color:var(--warning,#b45309)">No Category column found in this file, so items will have no category. Name the column "Category" or "Item Category".</p>`)}
       ${sample}
       <label class="text-sm" style="display:flex;gap:8px;align-items:center;margin:14px 0">
         <input type="checkbox" id="importUpdateStock" ${updateStock ? 'checked' : ''} /> Also set stock quantity of existing products from the file
@@ -6218,6 +6228,10 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     products.forEach(p => { if ((p.stock || 0) < 0) issues.push({ t: `${p.name}: negative stock (${p.stock})` }); });
     const nums = {}; invoices.forEach(i => { nums[i.number] = (nums[i.number] || 0) + 1; });
     Object.entries(nums).forEach(([n, c]) => { if (c > 1) issues.push({ t: `Invoice number ${n} used ${c} times` }); });
+    // stock-register rows left behind by documents that were deleted
+    { const have = new Set(); invoices.forEach(i => have.add(String(i.number))); purchases.forEach(x => have.add(String(x.number)));
+      const orphan = stockMovements.filter(m => { const mm = /^(?:Invoice|Return|Purchase|Edit|Cancelled|Restored)\s+(\S+)/.exec(String(m.note || '')); return mm && !have.has(mm[1]); });
+      if (orphan.length) issues.push({ t: `${orphan.length} stock register row${orphan.length > 1 ? 's' : ''} belong to deleted invoices or purchases`, fix: () => { orphan.forEach(m => { const i = stockMovements.indexOf(m); if (i >= 0) stockMovements.splice(i, 1); }); } }); }
     return issues;
   }
   let _verifyIssues = null;
@@ -6242,6 +6256,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     if (r.kind === 'invoice') {
       (r.obj.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock = Math.round((p.stock + (r.obj.docType === 'return' ? it.qty : -it.qty))*1000)/1000; });
     }
+    if (r.kind === 'invoice' && r.obj.docType !== 'estimate') { const ts = new Date().toISOString(), isR = r.obj.docType === 'return'; (r.obj.items || []).forEach(it => { if (products.some(x => x.id === it.productId)) stockMovements.unshift({ id: uid(), productId: it.productId, productName: it.name, type: isR ? 'in' : 'out', qty: it.qty, date: r.obj.date || ts, note: (isR ? 'Return ' : 'Invoice ') + r.obj.number }); }); }
     L.unshift(r.obj);
     save('sb_recycle_v1', t.filter(x => x.id !== id));
     persist(); toast('Restored');
@@ -6729,7 +6744,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         e.stopPropagation();
         const key = t.dataset.key;
         if (key) {
-          settings[key] = !settings[key];
+          settings[key] = key === 'printItemImg' && settings[key] === undefined ? false : !settings[key];
           persist();
           render();
         }
@@ -6905,7 +6920,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         const inv = invoices.find(x => x.id === id); if (!inv) break;
         if (!await askConfirm('Delete ' + docWord(inv).toLowerCase() + ' ' + inv.number + '? Stock will be adjusted and it goes to the Recycle Bin.')) break;
         if (inv.docType !== 'estimate') (inv.items || []).forEach(it => { const p = products.find(x => x.id === it.productId); if (p) p.stock = Math.round((p.stock + (inv.docType === 'return' ? -it.qty : it.qty))*1000)/1000; });
-        trashPush('invoice', inv);
+        trashPush('invoice', inv); purgeMoves(inv.number);
         invoices = invoices.filter(x => x.id !== inv.id);
         persist(); closeModal(); toast('Deleted — find it in Recycle Bin'); render();
         break;
@@ -8775,7 +8790,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, tplCtx, docWord, invExtraRows, generatePDF, modeChips, supplierBalance, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
-    netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
+    purgeMoves, categoryList, normalizeCategory, netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
     setDocCtx(c) { docCtx = c; },
     afterRestore() { normalizeData(); migrateIds(); persist(); migrateData(); },

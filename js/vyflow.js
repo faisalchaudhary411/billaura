@@ -10,6 +10,7 @@
   const E = window.BillauraExt; if (!E) return;
   const A = E.actions, C = () => window.BillauraCore;
   const h = s => C().escapeHtml(s);
+  const vyThumb = (pid, name) => { const u = pid && C().photoSrc ? C().photoSrc(pid) : ''; return u ? `<img class="th-img" src="${h(u)}" alt="" loading="lazy">` : `<span class="th-img th-ph">${h(String(name || '?').trim().charAt(0).toUpperCase())}</span>`; };
   const on = () => document.documentElement.classList.contains('tr-on');
   E.vyOn = on;
   const cur = () => (C().settings.currency || 'Rs');
@@ -46,7 +47,7 @@
       const amt = (Number(l.price) || 0) * (Number(l.qty) || 0);
       const short = p && !x.isRet && !x.isEst && !x.isPur && (p.stock || 0) < l.qty;
       const warn = short ? ` <em class="vy-w">${(p.stock || 0) <= 0 ? 'Out of stock' : 'Low stock'}</em>` : '';
-      return `<div class="vy-it" data-action="vy-edit" data-i="${i}"><div class="vy-it1"><span><i>#${i + 1}</i> ${h(l.name)}${warn}</span><b>${h(x.cur)} ${m(amt)}</b></div><div class="vy-it2"><span>Item Subtotal</span><span>${qtyTxt(l.qty)}${unit ? ' ' + h(unit) : ''} x ${m(l.price)} = ${h(x.cur)} ${m(amt)}</span></div></div>`;
+      return `<div class="vy-it" data-action="vy-edit" data-i="${i}"><div class="vy-it1"><span>${vyThumb(l.productId, l.name)}<i>#${i + 1}</i> ${h(l.name)}${warn}</span><b>${h(x.cur)} ${m(amt)}</b></div><div class="vy-it2"><span>Item Subtotal</span><span>${qtyTxt(l.qty)}${unit ? ' ' + h(unit) : ''} x ${m(l.price)} = ${h(x.cur)} ${m(amt)}</span></div></div>`;
     }).join('');
     return `<div class="sf-bi vy-bi"><b>Billed Items</b></div>${cards}<div class="vy-sum"><span>Total Disc: <b id="vySd">0.00</b></span><span>Total Tax Amt: <b id="vySt">0.00</b></span><span>Total Qty: <b>${qty}</b></span><span>Subtotal: <b id="vySs">${m(sub)}</b></span></div>${addRow}`;
   };
@@ -253,7 +254,7 @@
     function paint(keepScroll) {
       const arr = matches(), sc = dd.scrollTop;
       dd.innerHTML = `<div class="vy-dh"><b>Showing Saved Items</b><button type="button" class="vy-link" data-vy="newitem">Add New Item</button></div>` +
-        (arr.length ? arr.slice(0, OV.lim).map(p => `<div class="vy-ir" data-pid="${h(p.id)}"><div class="vy-in"><span class="vy-iname">${h(p.name)}</span><div class="vy-is"><span>${ctx.isPur ? 'Sale' : 'Purchase'} Price: ${m(ctx.isPur ? p.price : p.cost)}</span><span class="vy-sep"></span><span>In Stock: <b class="${(p.stock || 0) <= 0 ? 'neg' : ''}">${qtyTxt(p.stock || 0)}</b></span></div></div>${ICO.chev}</div>`).join('') + (arr.length > OV.lim ? `<div class="vy-more">${arr.length - OV.lim} more, keep scrolling or type to narrow down</div>` : '')
+        (arr.length ? arr.slice(0, OV.lim).map(p => `<div class="vy-ir" data-pid="${h(p.id)}">${vyThumb(p.id, p.name)}<div class="vy-in"><span class="vy-iname">${h(p.name)}</span><div class="vy-is"><span>${ctx.isPur ? 'Sale' : 'Purchase'} Price: ${m(ctx.isPur ? p.price : p.cost)}</span><span class="vy-sep"></span><span>In Stock: <b class="${(p.stock || 0) <= 0 ? 'neg' : ''}">${qtyTxt(p.stock || 0)}</b></span></div></div>${ICO.chev}</div>`).join('') + (arr.length > OV.lim ? `<div class="vy-more">${arr.length - OV.lim} more, keep scrolling or type to narrow down</div>` : '')
           : '<div class="vy-more">No saved item matches. Tap "Add New Item"</div>');
       dd.hidden = false;
       if (keepScroll) dd.scrollTop = sc;
@@ -341,6 +342,7 @@
         <div class="form-group"><label class="form-label">Purchase price</label><input class="form-input" id="vyNiCost" type="number" inputmode="decimal" min="0" step="any"></div></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Opening stock</label><input class="form-input" id="vyNiStock" type="number" inputmode="decimal" min="0" step="any" value="0"></div>
         <div class="form-group"><label class="form-label">Unit</label><input class="form-input" id="vyNiUnit" value="pcs" autocomplete="off"></div></div>
+      <div class="form-group"><label class="form-label">Category (optional)</label><input class="form-input" id="vyNiCat" list="vyNiCatList" maxlength="40" autocomplete="off" placeholder="Pick or type a new category"><datalist id="vyNiCatList">${(C().categoryList ? C().categoryList() : []).map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
       <div class="form-group"><label class="form-label">Description (optional)</label><input class="form-input" id="vyNiDesc" maxlength="160" autocomplete="off"></div>
       <div class="form-group"><label class="form-label">Location (optional)</label><input class="form-input" id="vyNiLoc" maxlength="40" autocomplete="off" placeholder="Rack / shelf"></div>
       <button class="btn btn-primary btn-block" data-action="vy-save-item">Save</button></div>`);
@@ -354,6 +356,7 @@
     if (C().enforceLimit && !C().enforceLimit('products', C().products.length)) return;
     const now = new Date().toISOString(), stock = r3(parseFloat(v('vyNiStock')) || 0);
     const p = { id: C().uid(), name, price: Math.max(0, parseFloat(v('vyNiPrice')) || 0), cost: Math.max(0, parseFloat(v('vyNiCost')) || 0), stock, unit: v('vyNiUnit').trim() || 'pcs', createdAt: now, updatedAt: now };
+    if (v('vyNiCat').trim()) p.category = C().normalizeCategory ? C().normalizeCategory(v('vyNiCat')) : v('vyNiCat').trim();
     if (v('vyNiDesc').trim()) p.desc = v('vyNiDesc').trim();
     if (v('vyNiLoc').trim()) p.location = v('vyNiLoc').trim();
     C().products.unshift(p);
