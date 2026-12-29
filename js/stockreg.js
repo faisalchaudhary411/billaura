@@ -18,7 +18,7 @@
 
   ['stk-open', 'stk-page', 'stk-add-item', 'stk-add-item-named', 'stk-save-new-item',
     'stk-in', 'stk-out', 'stk-save-adj', 'stk-manual', 'stk-save-manual',
-    'stk-preview', 'stk-print', 'stk-save-sheet', 'stk-open-sheet', 'stk-del-sheet', 'stk-from-product'
+    'stk-del-move', 'stk-preview', 'stk-print', 'stk-save-sheet', 'stk-open-sheet', 'stk-del-sheet', 'stk-from-product'
   ].forEach(k => { E.perms[k] = 'items_edit'; });
 
   const fmtDate = iso => {
@@ -94,7 +94,7 @@
         const inn = both ? (Number(m.innQty) || 0) : (moveType(m) === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
         const out = both ? (Number(m.outQty) || 0) : (moveType(m) === 'out' ? Math.abs(Number(m.qty) || 0) : 0);
         return {
-          idx, date: mdate(m) || new Date().toISOString(), inn: r2(inn), out: r2(out),
+          idx, mid: m.id, date: mdate(m) || new Date().toISOString(), inn: r2(inn), out: r2(out),
           note: m.note || '', location: m.location || locOf(p), maker: m.maker || '', ...(mdate.info(m))
         };
       })
@@ -110,7 +110,7 @@
       const g = raw[i];
       const after = bal;
       const before = r2(after - g.inn + g.out);
-      all.unshift({ date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker, party: g.party || '', partyNo: g.partyNo || '' });
+      all.unshift({ mid: g.mid, date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker, party: g.party || '', partyNo: g.partyNo || '' });
       bal = before;
     }
     const withBal = full ? all : all.filter(r => new Date(r.date).getTime() >= cutoff);
@@ -360,7 +360,7 @@ tr.e td{height:28px}
             <div><div class="text-sm text-secondary">Out</div><b style="color:var(--danger,#dc2626)">${r.out ? h(qtyTxt(r.out)) : '—'}</b></div>
             <div><div class="text-sm text-secondary">Bal</div><b>${h(qtyTxt(r.bal))}</b></div>
           </div>
-          ${E.docChip ? E.docChip(r.note) : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
+          ${E.docChip ? E.docChip(r.note) : ''}${r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
         </div>`;
       }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in the last ${DAYS} days. Use Stock In / Out below.</div>`;
 
@@ -446,6 +446,22 @@ tr.e td{height:28px}
     const sh = sheets().find(x => x.id === SHEET_ID);
     if (sh) PID = sh.productId;
     C().setView('stk-sheet');
+  };
+  // Delete a manual stock entry (stock in / out, opening or edited stock): puts the stock back and removes the row
+  // from the register and the Daily Ledger. Rows that belong to an invoice or purchase are removed by deleting that document.
+  A['stk-del-move'] = async t => {
+    const mv = C().stockMovements, i = mv.findIndex(x => x.id === t.dataset.mid);
+    if (i < 0) { C().toast('Entry not found'); return; }
+    const m = mv[i];
+    if (E.docRef && E.docRef(m.note)) { C().toast('This row belongs to ' + E.docRef(m.note).no + '. Delete that document instead.'); return; }
+    const inn = m.innQty != null || m.outQty != null ? (Number(m.innQty) || 0) : (m.type === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
+    const out = m.innQty != null || m.outQty != null ? (Number(m.outQty) || 0) : (m.type === 'out' ? Math.abs(Number(m.qty) || 0) : 0);
+    const p = product(m.productId);
+    const msg = 'Delete this entry? ' + (inn ? 'Stock In ' + r2(inn) : 'Stock Out ' + r2(out)) + (p ? ' of ' + p.name : '') + '. Stock will go ' + (inn ? 'down' : 'up') + ' by ' + r2(inn || out) + ' and the row is removed from the register and Daily Ledger.';
+    if (C().askConfirm && !(await C().askConfirm(msg))) return;
+    if (p) { p.stock = r2((Number(p.stock) || 0) - inn + out); p.updatedAt = new Date().toISOString(); }
+    mv.splice(i, 1);
+    C().persist(); C().toast('Entry deleted'); C().render();
   };
   A['stk-del-sheet'] = async t => {
     const id = t.dataset.id;

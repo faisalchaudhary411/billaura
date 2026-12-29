@@ -6986,6 +6986,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'delete-product':
         if (await askConfirm('Delete this product?')) {
           { const _o = products.find(p => p.id === editingId); if (_o) trashPush('product', _o); }
+          { const pid = editingId; for (let i = stockMovements.length - 1; i >= 0; i--) if (stockMovements[i].productId === pid) stockMovements.splice(i, 1); }
           products = products.filter(p => p.id !== editingId);
           persist();
           toast('Deleted');

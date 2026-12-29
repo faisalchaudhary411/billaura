@@ -1,5 +1,5 @@
 /* Hisably service worker – offline app shell + cached libraries */
-const CACHE = 'billaura-v155';
+const CACHE = 'billaura-v156';
 
 const LOCAL_ASSETS = [
   './',
