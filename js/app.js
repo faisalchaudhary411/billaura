@@ -45,6 +45,8 @@
   };
   const OWNER_KEY = 'billaura_data_owner_v1';        // which account the local data belongs to
   const LEGACY_FLAG = 'sb_legacy_reset_pending';    // v1 -> v2 id migration needs a clean cloud
+  const CO_REG = 'billaura_co_reg_v1';              // list of companies on this device
+  const CO_ACTIVE = 'billaura_co_active_v1';        // active company id ('main' = original keys)
   const askConfirm = (m, o) => BillauraUI.confirm(m, o);
   const askPrompt = (m, d, o) => BillauraUI.prompt(m, d, o);
   const askChoice = (m, l, o) => BillauraUI.choice(m, l, o);
@@ -72,17 +74,50 @@
     }
   }
 
-  let products = load(STORAGE.products, []);
-  let invoices = load(STORAGE.invoices, []);
-  let customers = load(STORAGE.customers, []);
-  let suppliers = load(STORAGE.suppliers, []);
-  let expenses = load(STORAGE.expenses, []);
-  let stockMovements = load(STORAGE.stockMovements, []);
-  let purchases = load(STORAGE.purchases, []);
-  let banks = load(STORAGE.banks, []);
-  let bankTxns = load(STORAGE.bankTxns, []);
-  let otherIncome = load(STORAGE.otherIncome, []);
-  let loans = load(STORAGE.loans, []);
+  // Multi-company: 'main' keeps the original storage keys (backward compatible).
+  // Extra companies store data under key + '__' + companyId.
+  function activeCoId() {
+    try {
+      const v = load(CO_ACTIVE, 'main');
+      return v || 'main';
+    } catch (e) { return 'main'; }
+  }
+  function sk(key) {
+    const id = activeCoId();
+    return (!id || id === 'main') ? key : (key + '__' + id);
+  }
+  function coList() {
+    let r = load(CO_REG, null);
+    if (!Array.isArray(r) || !r.length) {
+      r = [{ id: 'main', name: 'My Business', created: new Date().toISOString() }];
+      save(CO_REG, r);
+      if (!load(CO_ACTIVE, null)) save(CO_ACTIVE, 'main');
+    }
+    return r;
+  }
+  function canMultiCompany() {
+    try {
+      if (!window.HisablyFreemium) return false;
+      if (HisablyFreemium.hasFeature('companies')) return true;
+      // Lifetime / Pro also unlock via branches feature (same paid tier)
+      const { key, cache } = HisablyFreemium.effectivePlan();
+      if (key === 'pro' || key === 'trial') return true;
+      if (cache && cache.planId === 'lifetime') return true;
+      return false;
+    } catch (e) { return false; }
+  }
+
+  let products = load(sk(STORAGE.products), []);
+  let invoices = load(sk(STORAGE.invoices), []);
+  let customers = load(sk(STORAGE.customers), []);
+  let suppliers = load(sk(STORAGE.suppliers), []);
+  let expenses = load(sk(STORAGE.expenses), []);
+  let stockMovements = load(sk(STORAGE.stockMovements), []);
+  let purchases = load(sk(STORAGE.purchases), []);
+  let banks = load(sk(STORAGE.banks), []);
+  let bankTxns = load(sk(STORAGE.bankTxns), []);
+  let otherIncome = load(sk(STORAGE.otherIncome), []);
+  let loans = load(sk(STORAGE.loans), []);
   function defaultSettings() {
     return {
       businessName: 'My Business',
@@ -150,10 +185,20 @@
       appLanguage: 'en'
     };
   }
-  let settings = Object.assign(defaultSettings(), load(STORAGE.settings, {}));
-  let invoiceCounter = load(STORAGE.counter, 1001);
+  let settings = Object.assign(defaultSettings(), load(sk(STORAGE.settings), {}));
+  let invoiceCounter = load(sk(STORAGE.counter), 1001);
   let docCtx = {};                 // {type:'return', ref:invoice} set before opening the create form
-  let tombs = load(STORAGE.tombs, {});
+  let tombs = load(sk(STORAGE.tombs), {});
+  // Keep company registry name in sync with business name
+  try {
+    const _reg = coList();
+    const _aid = activeCoId();
+    const _cur = _reg.find(c => c.id === _aid);
+    if (_cur && settings.businessName && _cur.name !== settings.businessName) {
+      _cur.name = settings.businessName;
+      save(CO_REG, _reg);
+    }
+  } catch (e) {}
 
   let currentView = 'home';
   let viewStack = [];
@@ -505,20 +550,26 @@
   let _cloudAutoEnabled = true; // auto push/pull when signed in
 
   function saveAll() {
-    save(STORAGE.products, products);
-    save(STORAGE.invoices, invoices);
-    save(STORAGE.customers, customers);
-    save(STORAGE.suppliers, suppliers);
-    save(STORAGE.expenses, expenses);
-    save(STORAGE.stockMovements, stockMovements);
-    save(STORAGE.purchases, purchases);
-    save(STORAGE.banks, banks);
-    save(STORAGE.bankTxns, bankTxns);
-    save(STORAGE.otherIncome, otherIncome);
-    save(STORAGE.loans, loans);
-    save(STORAGE.settings, settings);
-    save(STORAGE.counter, invoiceCounter);
-    save(STORAGE.tombs, tombs);
+    save(sk(STORAGE.products), products);
+    save(sk(STORAGE.invoices), invoices);
+    save(sk(STORAGE.customers), customers);
+    save(sk(STORAGE.suppliers), suppliers);
+    save(sk(STORAGE.expenses), expenses);
+    save(sk(STORAGE.stockMovements), stockMovements);
+    save(sk(STORAGE.purchases), purchases);
+    save(sk(STORAGE.banks), banks);
+    save(sk(STORAGE.bankTxns), bankTxns);
+    save(sk(STORAGE.otherIncome), otherIncome);
+    save(sk(STORAGE.loans), loans);
+    save(sk(STORAGE.settings), settings);
+    save(sk(STORAGE.counter), invoiceCounter);
+    save(sk(STORAGE.tombs), tombs);
+    try {
+      const reg = coList();
+      const aid = activeCoId();
+      const cur = reg.find(c => c.id === aid);
+      if (cur && settings.businessName) { cur.name = settings.businessName; save(CO_REG, reg); }
+    } catch (e) {}
   }
 
   function applyBackupData(data) {
@@ -6217,10 +6268,20 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function viewCompanies() {
     const email = (window.HisablyFreemium && HisablyFreemium.getSession && (HisablyFreemium.getSession() || {}).email) || '';
-    const lastWk = invoices.filter(i => Date.now() - new Date(i.date) < 7 * 864e5 && docSign(i) > 0).length;
-    return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b>' : 'Offline company on this device'}</div>
-      <div class="co-card"><div class="top"><div class="co-av">${escapeHtml(initials(settings.businessName || 'B'))}</div><div><div style="font-size:1.125rem;font-weight:600">${escapeHtml(settings.businessName || 'My Business')}</div><div class="text-sm text-secondary" style="margin-top:6px">Sales in last week: ${lastWk}</div></div></div>
-        <div class="tags"><span class="co-tag">My Company</span><span class="co-tag on">Active</span></div></div></div>
+    const aid = activeCoId();
+    const list = coList().map(c => {
+      // For the active company we know this week's sales; others show name only
+      const isOn = c.id === aid;
+      const lastWk = isOn ? invoices.filter(i => Date.now() - new Date(i.date) < 7 * 864e5 && docSign(i) > 0).length : null;
+      const nm = isOn ? (settings.businessName || c.name || 'My Business') : (c.name || 'Company');
+      return `<div class="co-card" data-action="switch-company" data-id="${escapeHtml(c.id)}" style="cursor:pointer;margin:0 16px 12px">
+        <div class="top"><div class="co-av">${escapeHtml(initials(nm))}</div>
+        <div><div style="font-size:1.125rem;font-weight:600">${escapeHtml(nm)}</div>
+        <div class="text-sm text-secondary" style="margin-top:6px">${isOn && lastWk != null ? 'Sales in last week: ' + lastWk : (isOn ? 'Current company' : 'Tap to open')}</div></div></div>
+        <div class="tags"><span class="co-tag">${c.id === 'main' ? 'Original' : 'Company'}</span>${isOn ? '<span class="co-tag on">Active</span>' : ''}</div></div>`;
+    }).join('');
+    return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b>' : 'Companies on this device'}</div>
+      ${list}
       <div class="bottom-btns"><button class="btn btn-outline" data-action="import-data">Restore backup</button><button class="btn btn-primary" data-action="add-company">${ico('plus')} Add Company</button></div>`;
   }
 
@@ -6954,7 +7015,36 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'purge-trash': { save('sb_recycle_v1', load('sb_recycle_v1', []).filter(x => x.id !== id)); render(); break; }
       case 'exp-tab': expTab = t.dataset.tab; render(); break;
       case 'exp-cat': openExpenseModal(null, t.dataset.cat); break;
-      case 'add-company': toast('Multiple companies is a Premium feature'); openPlansModal(); break;
+      case 'add-company': {
+        if (!canMultiCompany()) { toast('Multiple companies is a Pro / Lifetime feature'); openPlansModal(); break; }
+        if (coList().length >= 10) { toast('You can have up to 10 companies on this device'); break; }
+        const nm = await askPrompt('Name of the new company', '', { title: 'Add Company', ok: 'Create' });
+        if (nm == null) break;
+        const name = String(nm).trim();
+        if (!name) { toast('Enter a company name'); break; }
+        persist();
+        const id = 'c_' + uid().replace(/-/g, '').slice(0, 12);
+        const reg = coList();
+        reg.push({ id, name, created: new Date().toISOString() });
+        save(CO_REG, reg);
+        save(CO_ACTIVE, id);
+        // Seed empty settings with the chosen name so the new company is ready after reload
+        save(sk(STORAGE.settings), Object.assign(defaultSettings(), { businessName: name }));
+        save(sk(STORAGE.counter), 1001);
+        toast('Company created');
+        setTimeout(() => location.reload(), 350);
+        break;
+      }
+      case 'switch-company': {
+        const cid = t.dataset.id;
+        if (!cid || cid === activeCoId()) break;
+        if (!coList().some(c => c.id === cid)) { toast('Company not found'); break; }
+        persist();
+        save(CO_ACTIVE, cid);
+        toast('Switching company…');
+        setTimeout(() => location.reload(), 300);
+        break;
+      }
       case 'cloud-sync-now': doCloudSync({ silent: false }); break;
       case 'open-terms': openTermsModal(); break;
       case 'open-due-dates': openDueDatesModal(); break;
@@ -7853,7 +7943,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       SYNC_COLLECTIONS.forEach(n => {
         Object.keys(changes.tombs[n] || {}).forEach(id => { if (tombs[n]) delete tombs[n][id]; });
       });
-      save(STORAGE.tombs, tombs);
+      save(sk(STORAGE.tombs), tombs);
       localStorage.removeItem(LEGACY_FLAG);
       localStorage.setItem('billaura_last_sync', new Date().toISOString());
       ok = true;

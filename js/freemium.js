@@ -22,6 +22,7 @@
       passcode: false,
       branches: false,
       themes: false,
+      companies: false,
       label: 'Free'
     },
     trial: {
@@ -37,6 +38,7 @@
       passcode: true,
       branches: true,
       themes: true,
+      companies: true,
       label: 'Trial'
     },
     basic: {
@@ -52,6 +54,7 @@
       passcode: false,
       branches: false,
       themes: false,
+      companies: false,
       label: 'Basic'
     },
     pro: {
@@ -67,6 +70,7 @@
       passcode: true,
       branches: true,
       themes: true,
+      companies: true,
       label: 'Pro'
     },
     blocked: {
@@ -82,6 +86,7 @@
       passcode: false,
       branches: false,
       themes: false,
+      companies: false,
       label: 'Inactive'
     }
   };
