@@ -62,13 +62,69 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
-      - name: Notification permission (Android 13+)
+      - name: Android permissions, queries, and FileProvider paths
         working-directory: android-app
         run: |
           M=android/app/src/main/AndroidManifest.xml
+          # Notifications (Android 13+)
           grep -q POST_NOTIFICATIONS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' "$M"
+          # Contacts plugin requires BOTH read and write in the manifest (single permission group in the plugin)
           grep -q READ_CONTACTS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application#' "$M"
-          grep -n "POST_NOTIFICATIONS" "$M"
+          grep -q WRITE_CONTACTS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.WRITE_CONTACTS" />\n    <application#' "$M"
+          # Android 11+ package visibility: let the app discover PDF/Excel viewers for FileOpener
+          if ! grep -q 'android.intent.action.VIEW' "$M"; then
+            python3 - <<'PY'
+          import re
+          p = "android/app/src/main/AndroidManifest.xml"
+          t = open(p).read()
+          queries = '''
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:mimeType="application/pdf" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:mimeType="application/vnd.ms-excel" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:mimeType="*/*" />
+                  </intent>
+              </queries>
+          '''
+          # Insert queries just before </manifest>
+          t2 = re.sub(r'</manifest>\s*$', queries + '\n</manifest>\n', t, count=1)
+          open(p, 'w').write(t2)
+          print('queries added')
+          PY
+          fi
+          # Ensure FileProvider paths include cache (needed for open PDF/XLS from CACHE)
+          XML=android/app/src/main/res/xml
+          mkdir -p "$XML"
+          FP="$XML/file_paths.xml"
+          if [ ! -f "$FP" ] || ! grep -q 'cache-path' "$FP"; then
+            cat > "$FP" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <files-path name="files" path="." />
+              <cache-path name="cache" path="." />
+              <external-files-path name="external_files" path="." />
+              <external-cache-path name="external_cache" path="." />
+          </paths>
+          XML
+            echo "file_paths.xml written"
+          fi
+          # Point FileProvider meta-data at our file_paths if missing
+          if ! grep -q 'android.support.FILE_PROVIDER_PATHS' "$M"; then
+            echo "Note: FileProvider not found in manifest (Capacitor may add it); file_paths.xml is ready"
+          fi
+          grep -E 'POST_NOTIFICATIONS|READ_CONTACTS|WRITE_CONTACTS|FILE_PROVIDER|action.VIEW' "$M" || true
+          ls -la "$XML" || true
       - name: Pinch zoom and native print bridge
         working-directory: android-app
         run: python3 scripts/patch-main.py android/app/src/main/java
