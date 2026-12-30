@@ -20,6 +20,8 @@
     'stk-in', 'stk-out', 'stk-save-adj', 'stk-manual', 'stk-save-manual',
     'stk-del-move', 'stk-preview', 'stk-print', 'stk-save-sheet', 'stk-open-sheet', 'stk-del-sheet', 'stk-from-product'
   ].forEach(k => { E.perms[k] = 'items_edit'; });
+  // viewing, printing and saving a statement sheet only need the register permission; changing stock still needs items_edit
+  ['stk-open', 'stk-page', 'stk-open-sheet', 'stk-preview', 'stk-print', 'stk-save-sheet'].forEach(k => { E.perms[k] = 'stock_register'; });
 
   const fmtDate = iso => {
     const d = new Date(iso);
@@ -305,14 +307,14 @@ tr.e td{height:28px}
 
   E.views['stk-list'] = {
     title: 'Stock Register',
-    perm: 'items_edit',
-    right: () => `<button class="icon-btn" data-action="stk-add-item" aria-label="Add">${C().ico('plus') || '+'}</button>`,
+    perm: 'stock_register',
+    right: () => C().can('items_edit') ? `<button class="icon-btn" data-action="stk-add-item" aria-label="Add">${C().ico('plus') || '+'}</button>` : '',
     html() {
       return `<div class="fade-in" style="padding:12px 16px 40px">
         <input class="search-input" id="srQ" data-in="stk-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
         <button class="btn btn-outline btn-block" style="margin:10px 0 0" data-view="stk-daily">Daily Stock Ledger — all items by day</button>
         <button class="btn btn-outline btn-block" style="margin:8px 0 0" data-action="stk-stmt-all">Stock Register Statement — all items (PDF / Excel)</button>
-        <button class="btn btn-primary btn-block" style="margin:10px 0" data-action="stk-add-item">+ Add item not in list</button>
+        ${C().can('items_edit') ? '<button class="btn btn-primary btn-block" style="margin:10px 0" data-action="stk-add-item">+ Add item not in list</button>' : ''}
         <p class="text-sm text-secondary" style="margin:0 0 8px">Tap an item to open its stock register. Saved sheets appear below.</p>
         <div id="srList">${productListHTML(Q)}</div>
         <div id="srSheets">${sheetsHTML()}</div>
@@ -330,7 +332,7 @@ tr.e td{height:28px}
       const p = product(PID);
       return p ? (p.name || 'Register') : 'Stock Register';
     },
-    perm: 'items_edit',
+    perm: 'stock_register',
     right: () => `<button class="icon-btn" data-action="stk-preview" aria-label="Preview">${C().ico('print') || '🖨'}</button>`,
     html() {
       const { product: p, rows, current } = ledger(PID);
@@ -360,7 +362,7 @@ tr.e td{height:28px}
             <div><div class="text-sm text-secondary">Out</div><b style="color:var(--danger,#dc2626)">${r.out ? h(qtyTxt(r.out)) : '—'}</b></div>
             <div><div class="text-sm text-secondary">Bal</div><b>${h(qtyTxt(r.bal))}</b></div>
           </div>
-          ${E.docChip ? E.docChip(r.note) : ''}${r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
+          ${E.docChip ? E.docChip(r.note) : ''}${C().can('items_edit') && r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
         </div>`;
       }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in the last ${DAYS} days. Use Stock In / Out below.</div>`;
 
@@ -371,9 +373,9 @@ tr.e td{height:28px}
           ${maker ? `<div class="text-sm text-secondary">Maker: <b>${h(maker)}</b></div>` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
-          <button type="button" class="btn btn-primary btn-sm" data-action="stk-in">+ Stock In</button>
+          ${C().can('items_edit') ? `<button type="button" class="btn btn-primary btn-sm" data-action="stk-in">+ Stock In</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-out">− Stock Out</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="stk-manual">✎ Manual row</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="stk-manual">✎ Manual row</button>` : ''}
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-preview">Preview / Print</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-save-sheet">Save sheet</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="stk-stmt-item" data-id="${h(p.id)}">Statement PDF / Excel</button>
@@ -403,7 +405,7 @@ tr.e td{height:28px}
       const s = sheets().find(x => x.id === SHEET_ID);
       return s ? (s.number + ' · ' + (s.itemName || '')) : 'Register sheet';
     },
-    perm: 'items_edit',
+    perm: 'stock_register',
     right: () => `<button class="icon-btn" data-action="stk-preview" aria-label="Print">${C().ico('print') || '🖨'}</button>`,
     html() {
       const sh = sheets().find(x => x.id === SHEET_ID);
@@ -422,7 +424,7 @@ tr.e td{height:28px}
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
           <button class="btn btn-primary" data-action="stk-preview">Preview / Print</button>
           ${p ? `<button class="btn btn-outline" data-action="stk-open" data-id="${h(p.id)}">Open live register</button>` : ''}
-          <button class="btn btn-outline" data-action="stk-del-sheet" data-id="${h(sh.id)}" style="color:var(--danger,#dc2626)">Delete sheet</button>
+          ${C().can('items_edit') ? `<button class="btn btn-outline" data-action="stk-del-sheet" data-id="${h(sh.id)}" style="color:var(--danger,#dc2626)">Delete sheet</button>` : ''}
         </div>
         <button class="btn btn-outline btn-block" data-view="stk-list">← Back to list</button>
       </div>`;

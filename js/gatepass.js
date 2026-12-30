@@ -123,7 +123,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
 
   // ---------- list ----------
   E.views['gp-list'] = {
-    title: 'Gate Pass', perm: 'sales',
+    title: 'Gate Pass', perm: 'docs',
     right: () => `<button class="icon-btn" data-action="gp-new" aria-label="New gate pass">${C().ico('plus') || '+'}</button>`,
     html() {
       const q = Q.trim().toLowerCase();
@@ -149,7 +149,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   const keep = () => { if (!GP) return; GP.buyerName = val('gpBuyer'); GP.buyerPhone = val('gpPh'); GP.maker = val('gpMaker'); GP.vehicle = val('gpVeh'); GP.note = val('gpNote'); };
   const PK = E.itemPicker({ p: 'gp', doc: () => GP, keep: () => keep(), priceOn: () => false, change: () => { const c = document.getElementById('gpCnt'); if (c) c.textContent = GP.lines.length; } });
   E.views['gp-edit'] = {
-    title: () => GP && GP.id ? 'Edit ' + GP.number : 'New Gate Pass', perm: 'sales',
+    title: () => GP && GP.id ? 'Edit ' + GP.number : 'New Gate Pass', perm: 'docs',
     html() {
       if (!GP) GP = blank();
       const s = S(), preview = GP.id ? `${GP.number} · ${fmtDate(GP.date)} ${fmtTime(GP.date)}` : `${'GP-' + nextNo()} · ${fmtDate(new Date().toISOString())} (date &amp; time added automatically)`;

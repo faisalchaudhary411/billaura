@@ -66,7 +66,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
 
   // ---------- list ----------
   E.views['dc-list'] = {
-    title: 'Delivery Challan', perm: 'sales',
+    title: 'Delivery Challan', perm: 'docs',
     right: () => `<button class="icon-btn" data-action="dc-new" aria-label="New challan">${C().ico('plus') || '+'}</button>`,
     html() {
       const q = Q.trim().toLowerCase();
@@ -87,7 +87,7 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   const tot = () => { const t = document.getElementById('dcTot'); if (t) t.textContent = DC.showPrices ? cur() + ' ' + m(total(DC)) : DC.lines.length + ' items'; };
   const PK = E.itemPicker({ p: 'dc', doc: () => DC, keep: () => keep(), priceOn: () => !!DC.showPrices, change: tot });
   E.views['dc-edit'] = {
-    title: () => DC && DC.id ? 'Edit ' + DC.number : 'New Delivery Challan', perm: 'sales',
+    title: () => DC && DC.id ? 'Edit ' + DC.number : 'New Delivery Challan', perm: 'docs',
     html() {
       if (!DC) DC = blank();
       const info = DC.id ? `${DC.number} · ${fd(DC.date)} ${ft(DC.date)}` : `${'DC-' + nextNo()} · date &amp; time added automatically`;

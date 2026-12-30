@@ -152,7 +152,7 @@
   };
 
   E.views['stk-daily'] = {
-    title: 'Daily Stock Ledger', perm: 'items_edit',
+    title: 'Daily Stock Ledger', perm: 'stock_register',
     right: () => (E.reportKit ? E.reportKit.headBtns() : ''),
     html() {
       if (E.reportKit) E.reportKit.use(() => dayModel());

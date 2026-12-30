@@ -214,7 +214,7 @@
     return L.length ? L.map(x => `<div class="td-row" data-action="delivery-note" data-id="${h(x.id)}"><div><div class="n">${h(x.customerName || 'Walk-in Customer')}</div><div class="d">${h(x.number)} &middot; ${h(C().formatDate(x.date))} &middot; ${(x.items || []).length} items</div></div><div class="a">${c} ${m(x.total || 0)}</div></div>`).join('')
       : '<div class="art-empty" style="padding:30px;text-align:center;color:#8A94A6">No sale invoices found.</div>';
   };
-  E.views['dn-list'] = { title: 'Delivery Note', perm: 'sales', html() {
+  E.views['dn-list'] = { title: 'Delivery Note', perm: 'docs', html() {
     return `<div class="fade-in tv-wrap"><div class="tv-note" style="margin:0 0 10px">Pick a sale to open its Delivery Note (same items, no prices).</div>
       <input class="form-input" type="search" id="dnQ" data-in="dn-q" placeholder="Search invoice no. or party" value="${h(DNQ)}" autocomplete="off" style="margin-bottom:10px"><div id="dnRows">${dnRows()}</div></div>`;
   } };

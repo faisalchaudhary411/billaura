@@ -6,15 +6,15 @@
   const E = window.BillauraExt; if (!E) return;
   const C = () => window.BillauraCore, A = E.actions, K = () => E.reportKit;
   const h = s => C().escapeHtml(s == null ? '' : String(s)), r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
-  const S = { range: 'month', from: '', to: '', pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1' };
-  const DEF = { pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1' };
+  const S = { range: 'month', from: '', to: '', pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1', incPur: '0' };
+  const DEF = { pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1', incPur: '0' };
   const TYPES = [['all', 'All entries'], ['sold', 'Sold (invoices)'], ['bought', 'Purchased'], ['returned', 'Sales returns'], ['adjust', 'Manual stock in / out'], ['in', 'All stock in'], ['out', 'All stock out']];
   const kindOf = note => { const n = String(note || ''); return /^Invoice\b/i.test(n) ? 'sold' : /^Purchase\b/i.test(n) ? 'bought' : /^Return\b/i.test(n) ? 'returned' : 'adjust'; };
   const kindTxt = { sold: 'Sold', bought: 'Purchased', returned: 'Sale return', adjust: 'Stock adjustment' };
   const lc = s => String(s || '').toLowerCase();
   const dkey = iso => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso; const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-  E.perms['stk-stmt-all'] = 'items_edit'; E.perms['stk-stmt-item'] = 'items_edit';
+  E.perms['stk-stmt-all'] = 'stock_register'; E.perms['stk-stmt-item'] = 'stock_register';
   A['stk-stmt-all'] = () => { S.pid = ''; S.item = ''; C().setView('stk-stmt'); };
   A['stk-stmt-item'] = t => { const p = C().products.find(x => x.id === t.dataset.id); S.pid = p ? p.id : ''; S.item = ''; C().setView('stk-stmt'); };
 
@@ -31,6 +31,7 @@
       const rows = (E.stkLedger ? E.stkLedger(p.id) : []).filter(r => {
         const d = dkey(r.date); if (d < f || d > t) return false;
         const k = kindOf(r.note);
+        if (k === 'bought' && S.type === 'all' && S.incPur !== '1') return false; // purchases are already in your purchase records
         if (S.type === 'in' ? !(r.inn > 0) : S.type === 'out' ? !(r.out > 0) : (S.type !== 'all' && k !== S.type)) return false;
         if (pq && !(lc(r.party).includes(pq) || lc(r.partyNo).includes(pq))) return false;
         if (lq && !lc(r.location).includes(lq)) return false;
@@ -78,15 +79,15 @@
   K().filterSpecs.stmt = {
     tabs: [{ k: 'type', label: 'By Entry Type', opts: TYPES }, { k: 'cat', label: 'By Item Category', opts: () => [['', 'All categories']].concat(cats().map(x => [x, x])) },
       { k: 'item', label: 'By Item Name', text: true, ph: 'Part of the item name' }, { k: 'party', label: 'By Party', text: true, ph: 'Party name or number' }, { k: 'loc', label: 'By Location', text: true, ph: 'Location' },
-      { k: 'group', label: 'Group By', opts: [['item', 'Item wise (opening + closing per item)'], ['date', 'Date wise (one list)']] }, { k: 'showParty', label: 'Party Column', opts: [['1', 'Show party name and number'], ['0', 'Hide']] }],
-    get: () => ({ type: S.type, cat: S.cat, item: S.item, party: S.party, loc: S.loc, group: S.group, showParty: S.showParty }),
+      { k: 'group', label: 'Group By', opts: [['item', 'Item wise (opening + closing per item)'], ['date', 'Date wise (one list)']] }, { k: 'showParty', label: 'Party Column', opts: [['1', 'Show party name and number'], ['0', 'Hide']] }, { k: 'incPur', label: 'Purchases', opts: [['0', 'Leave out purchase rows'], ['1', 'Include purchase rows']] }],
+    get: () => ({ type: S.type, cat: S.cat, item: S.item, party: S.party, loc: S.loc, group: S.group, showParty: S.showParty, incPur: S.incPur }),
     set: d => Object.assign(S, d),
-    defaults: { type: 'all', cat: '', item: '', party: '', loc: '', group: 'item', showParty: '1' }
+    defaults: { type: 'all', cat: '', item: '', party: '', loc: '', group: 'item', showParty: '1', incPur: '0' }
   };
 
   E.views['stk-stmt'] = {
     title: () => (S.pid && (C().products.find(p => p.id === S.pid) || {}).name) ? (C().products.find(p => p.id === S.pid).name + ' · Statement') : 'Stock Register Statement',
-    perm: 'items_edit',
+    perm: 'stock_register',
     right: () => K().headBtns(),
     html() {
       K().use(model);

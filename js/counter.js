@@ -2,7 +2,8 @@
    stock count, expiry/batches, auto backups, daily report. Plugs into app.js through window.BillauraCore. */
 (function () {
   'use strict';
-  const C = () => window.BillauraCore;
+  const localDay = d => { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const C = () => window.BillauraCore;
   const E = window.BillauraExt = { views: {}, actions: {}, perms: {}, inputs: {} };
   const h = s => C().escapeHtml(s);
   const m = n => C().money(n);
@@ -14,7 +15,7 @@
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const num = id => { const v = parseFloat(val(id)); return isFinite(v) ? v : 0; };
   const toast = (t, ms) => C().toast(t, ms);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => localDay();
   const dt = iso => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -85,7 +86,8 @@
   E.staffRows = function () {
     const r = [], c = C();
     if (c.can('sales')) { r.push(['Quick Sale (POS)', 'data-view="pos"']); r.push(['Shift & cash drawer', 'data-view="shift"']); }
-    if (c.can('returns')) r.push(['Return / Exchange', 'data-view="returns"']); if (c.can('sales')) r.push(['Gate pass', 'data-view="gp-list"']); r.push(['Delivery challan', 'data-view="dc-list"']);
+    if (c.can('returns')) r.push(['Return / Exchange', 'data-view="returns"']); if (c.can('docs')) { r.push(['Gate pass', 'data-view="gp-list"']); r.push(['Delivery challan', 'data-view="dc-list"']); }
+    if (c.can('stock_register')) { r.push(['Stock register', 'data-view="stk-list"']); r.push(['Daily stock ledger', 'data-view="stk-daily"']); }
     if (c.can('reports')) r.push(['Daily closing report', 'data-view="daily-report"']);
     if (c.can('purchases')) { r.push(['Buy today list', 'data-view="buy-today"']); r.push(['Purchase orders', 'data-view="po-list"']); }
     if (c.can('items_edit')) { r.push(['Stock transfers', 'data-view="transfers"']); r.push(['Stock count', 'data-view="stock-count"']); r.push(['Expiry & batches', 'data-view="expiry"']); }
@@ -532,7 +534,7 @@
         <div class="text-sm text-secondary" style="margin-top:8px">Profit uses each item's saved purchase cost. Money received includes old bills paid today.</div></div>`;
     }
   };
-  A['dr-day'] = t => { const d = new Date(); d.setDate(d.getDate() - +t.dataset.v); DR.day = d.toISOString().slice(0, 10); redraw(); };
+  A['dr-day'] = t => { const d = new Date(); d.setDate(d.getDate() - +t.dataset.v); DR.day = localDay(d); redraw(); };
   E.inputs['dr-date'] = el => { if (el.value) { DR.day = el.value; redraw(); } };
   A['dr-share'] = () => shareAny(drText(DR.day, dayReport(DR.day)).join('\n'));
 

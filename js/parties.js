@@ -5,11 +5,12 @@
 (function () {
   'use strict';
   const E = window.BillauraExt; if (!E) return;
-  const C = () => window.BillauraCore, A = E.actions;
+  const localDay = d => { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const C = () => window.BillauraCore, A = E.actions;
   const h = s => C().escapeHtml(s), m = n => C().money(n), cur = () => C().settings.currency || 'Rs';
   const lc = s => String(s || '').trim().toLowerCase();
   const can = p => !p || C().can(p);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => localDay();
 
   // ---------- state (kept while the app is open) ----------
   const PF = { recv: false, pay: false, groups: [] };   // All Parties filter
@@ -144,7 +145,7 @@
   A['pty-ledger'] = t => { const cu = C().customers.find(x => x.id === t.dataset.id); if (cu) C().openStatement(cu); };
   A['pty-sched'] = t => {
     const cu = C().customers.find(x => x.id === t.dataset.id); if (!cu) return;
-    const d = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    const d = localDay(new Date(Date.now() + 3 * 864e5));
     sheet('Schedule Reminder', `<div class="pty-body"><div class="pty-note">Billaura shows this reminder on the home screen when you open the app on or after the date you pick.</div>
       <div class="form-group"><label class="form-label">Remind me on</label><input class="form-input" type="date" id="ptyRemDate" min="${today()}" value="${h(cu.remindOn || d)}"></div>
       <button class="btn btn-primary btn-block" data-action="pty-sched-save" data-id="${h(cu.id)}">Save reminder</button>

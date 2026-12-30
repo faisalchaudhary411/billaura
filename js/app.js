@@ -332,7 +332,7 @@
     suppliers.forEach(c => { c.name = String(c.name || 'Unnamed'); c.updatedAt = c.updatedAt || nowIso; });
     expenses.forEach(e => {
       e.amount = Number(e.amount) || 0;
-      e.date = e.date || nowIso.slice(0, 10);
+      e.date = e.date || localDay();
       e.updatedAt = e.updatedAt || e.date || nowIso;
     });
     invoices.forEach(i => {
@@ -980,7 +980,7 @@
   }
   function isOverdue(inv) {
     if (!(inv.meta && inv.meta.dueDate) || (inv.docType !== undefined && docSign(inv) <= 0)) return false;
-    return (inv.total || 0) - (inv.paidAmount || 0) > 0.001 && inv.meta.dueDate < new Date().toISOString().slice(0, 10);
+    return (inv.total || 0) - (inv.paidAmount || 0) > 0.001 && inv.meta.dueDate < localDay();
   }
   // Chronological ledger: debit = customer owes more, credit = customer owes less
   function customerLedger(cust) {
@@ -1008,7 +1008,7 @@
   function openReceiveModal(cust) {
     const bal = customerBalance(cust.id, cust.name, cust.phone);
     const saleDue = round2(custDocs(cust).filter(i => docSign(i) > 0).reduce((s, i) => s + Math.max(0, (i.total || 0) - (i.paidAmount || 0)), 0) + Math.max(0, openSigned(cust)));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     $('#modalRoot').innerHTML = `
       <div class="modal-overlay"><div class="modal-sheet">
         <div class="modal-handle"></div>
@@ -1229,6 +1229,8 @@
     if (settings.staffHash) { if (!settings.staff.some(x => x.hash === settings.staffHash)) settings.staff.push({ id: uid(), name: 'Staff', hash: settings.staffHash }); settings.staffHash = ''; }
     return settings.staff;
   }
+  // today's date as YYYY-MM-DD in the PHONE's time zone (toISOString gives the UTC date, which is yesterday after midnight in Pakistan)
+  function localDay(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   const STAFF_NAME_KEY = 'billaura_staff_name_v1';
   function staffName() { const cs = cloudStaff(); if (cs) return cs.full_name || 'Staff'; try { return sessionStorage.getItem(STAFF_NAME_KEY) || 'Staff'; } catch (e) { return 'Staff'; } }
   // A staff member with their OWN login: role + permissions come from the server profile (cached for offline use)
@@ -1240,19 +1242,26 @@
     ['discount', 'Change price, discount & tax on a bill'], ['delete', 'Delete transactions & items'],
     ['items_view', 'View items & stock'], ['items_edit', 'Add / edit items & stock'], ['parties', 'Customers & suppliers'],
     ['purchases', 'Purchases'], ['expenses', 'Expenses'], ['reports', 'Reports & dashboard'],
+    ['stock_register', 'Stock register, daily ledger & statements'], ['docs', 'Gate pass & delivery challan'],
     ['banks', 'Bank, cash & loans'], ['export', 'Backup & export'], ['settings', 'Business settings']
   ];
   const ROLES = {
     manager: { name: 'Manager', hint: 'Everything except business settings', perms: PERMS.map(x => x[0]).filter(x => x !== 'settings') },
-    accountant: { name: 'Accountant', hint: 'Payments, expenses, bank, reports, export', perms: ['receive_payment', 'items_view', 'parties', 'purchases', 'expenses', 'reports', 'banks', 'export'] },
-    cashier: { name: 'Cashier', hint: 'Sales, receive payments, customers', perms: ['sales', 'receive_payment', 'items_view', 'parties'] },
-    salesperson: { name: 'Salesperson', hint: 'Sales and quotations only', perms: ['sales', 'items_view', 'parties'] },
-    storekeeper: { name: 'Storekeeper', hint: 'Items, stock and purchases', perms: ['items_view', 'items_edit', 'purchases'] },
+    accountant: { name: 'Accountant', hint: 'Payments, expenses, bank, reports, export', perms: ['receive_payment', 'items_view', 'parties', 'purchases', 'expenses', 'reports', 'banks', 'export', 'stock_register'] },
+    cashier: { name: 'Cashier', hint: 'Sales, receive payments, customers', perms: ['sales', 'receive_payment', 'items_view', 'parties', 'docs', 'stock_register'] },
+    salesperson: { name: 'Salesperson', hint: 'Sales and quotations only', perms: ['sales', 'items_view', 'parties', 'docs', 'stock_register'] },
+    storekeeper: { name: 'Storekeeper', hint: 'Items, stock and purchases', perms: ['items_view', 'items_edit', 'purchases', 'docs', 'stock_register'] },
     custom: { name: 'Custom', hint: 'Choose each permission yourself', perms: [] }
   };
   const STAFF_ID_KEY = 'billaura_staff_id_v1';
   function currentStaff() { const cs = cloudStaff(); if (cs) return { id: cs.id, name: cs.full_name || 'Staff', role: cs.staff_role, perms: cs.staff_perms || [] }; try { const id = sessionStorage.getItem(STAFF_ID_KEY); return staffList().find(x => x.id === id) || null; } catch (e) { return null; } }
-  function staffPerms() { const sf = currentStaff(); if (!sf) return ROLES.cashier.perms; return Array.isArray(sf.perms) ? sf.perms : (ROLES[sf.role] || ROLES.cashier).perms; }
+  function staffPerms() {
+    const sf = currentStaff(); if (!sf) return ROLES.cashier.perms;
+    const role = ROLES[sf.role] || ROLES.cashier;
+    // a ready-made role always includes what that role gets today (so newer permissions reach existing staff); a Custom role is exactly what was ticked
+    if (Array.isArray(sf.perms)) return sf.role && sf.role !== 'custom' && ROLES[sf.role] ? [...new Set([...sf.perms, ...role.perms])] : sf.perms;
+    return role.perms;
+  }
   function can(p) { return !isStaff() || staffPerms().includes(p); }
   // which permission opens a screen ('owner' = owner only, null = always allowed)
   function viewPerm(view, type) {
@@ -1276,7 +1285,8 @@
     if (action === 'pay-in') return 'receive_payment';
     if (action === 'pay-out') return 'purchases';
     if (/^(new-return|return-from-invoice)/.test(action)) return 'returns';
-    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate|gp-|dc-|pp-|sr-)/.test(action)) return 'sales';
+    if (/^(gp-|dc-)/.test(action)) return 'docs';
+    if (/^(duplicate-invoice|convert-estimate|delivery-note|new-estimate|pp-|sr-)/.test(action)) return 'sales';
     if (/^(export-data|import-data|csv-|open-csv|backup-)/.test(action)) return 'export';
     if (/^(pin-|staff-|cloud-auth|change-password|do-change-password|sign-out-user|clear-data|db-)/.test(action)) return 'owner';
     if (STAFF_BLOCK.test(action)) return 'settings';
@@ -1781,7 +1791,7 @@
 
   function openPaySupplierModal(sup) {
     const bal = supplierBalance(sup);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     $('#modalRoot').innerHTML = `
       <div class="modal-overlay"><div class="modal-sheet">
         <div class="modal-handle"></div>
@@ -1855,7 +1865,7 @@
         return { value: c.id, label: c.name + (c.phone ? ' · ' + c.phone : ' · no phone') + debt };
       })
     ];
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const cur = settings.currency;
     const isRet = docCtx.type === 'return';
     const isEst = docCtx.type === 'estimate';
@@ -2176,7 +2186,7 @@
     }));
     document.querySelectorAll('[data-due]').forEach(b => b.addEventListener('click', () => {
       const d = new Date(); d.setDate(d.getDate() + (+b.dataset.due));
-      const el = document.getElementById('dueIn'); if (el) el.value = d.toISOString().slice(0, 10);
+      const el = document.getElementById('dueIn'); if (el) el.value = localDay(d);
     }));
     { const mb = document.getElementById('modeBtn'); if (mb) mb.addEventListener('click', () => pickSheet({ title: 'Payment Type', options: PAY_MODES, selected: st.mode, onPick: v => { st.mode = v; document.getElementById('modeTxt').textContent = v; } })); }
 
@@ -2260,7 +2270,7 @@
         submitting = true;
         const nowP = new Date().toISOString();
         const pk = fd.get('docDate');
-        const pDate = (pk && pk !== nowP.slice(0, 10)) ? new Date(pk + 'T12:00:00').toISOString() : nowP;
+        const pDate = (pk && pk !== localDay()) ? new Date(pk + 'T12:00:00').toISOString() : nowP;
         const pnum = nextPurNumber();
         let sid = fd.get('customerId') || '', sname = (fd.get('customerName') || '').trim(), sphone = (fd.get('customerPhone') || '').trim();
         if (sid) { const sp = suppliers.find(x => x.id === sid); if (sp) { if (!sname) sname = sp.name; if (!sphone) sphone = sp.phone || ''; } }
@@ -2301,7 +2311,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       submitting = true;
       const nowIso = new Date().toISOString();
       const pick = fd.get('docDate');
-      const dateIso = (pick && pick !== nowIso.slice(0, 10)) ? new Date(pick + 'T12:00:00').toISOString() : nowIso;
+      const dateIso = (pick && pick !== localDay()) ? new Date(pick + 'T12:00:00').toISOString() : nowIso;
       const invNumber = isRet ? nextDocNumber('CN') : isEst ? nextDocNumber(estK.pre) : `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`;
       const items = lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, cost: l.cost, qty: l.qty, unit: l.unit || undefined, desc: l.desc || undefined, custom: l.custom ? true : undefined }));
       if (!isEst) items.forEach(it => {
@@ -3098,7 +3108,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function csvDatasets() {
     const cur = settings.currency || '';
-    const d = x => x ? new Date(x).toISOString().slice(0, 10) : '';
+    const d = x => x ? localDay(new Date(x)) : '';
     return {
       sales: ['sales', ['Number', 'Type', 'Date', 'Customer', 'Phone', 'Items', 'Total', 'Paid', 'Balance', 'Payment mode'],
         () => invoices.map(i => [i.number, i.docType || 'sale', d(i.date), i.customerName, i.customerPhone || '', (i.items || []).map(x => x.name + ' x' + x.qty).join('; '), i.total, i.paidAmount || 0, Math.max(0, (i.total || 0) - (i.paidAmount || 0)), (i.meta && i.meta.paymentMode) || ''])],
@@ -3116,7 +3126,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     keys.forEach((k, n) => {
       const [name, cols, fn] = sets[k];
       const rows = [cols.join(',')].concat(fn().map(r => r.map((v, i) => csvCell(v, typeof v === 'string')).join(',')));
-      setTimeout(() => downloadText(`billaura-${name}-${new Date().toISOString().slice(0, 10)}.csv`, rows.join('\r\n')), n * 400);
+      setTimeout(() => downloadText(`billaura-${name}-${localDay()}.csv`, rows.join('\r\n')), n * 400);
     });
     toast(key === 'all' ? 'Downloading 6 CSV files…' : 'CSV downloaded');
   }
@@ -3131,7 +3141,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     if (!(await askConfirm('Last check: a backup file will download first. Continue and delete everything?', { title: 'Are you sure?', okText: 'Delete everything', danger: true }))) return;
     try {
       const data = { products, invoices, customers, suppliers, expenses, stockMovements, purchases, banks, bankTxns, otherIncome, loans, settings, invoiceCounter, exportedAt: new Date().toISOString() };
-      downloadText(`billaura-backup-before-clear-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+      downloadText(`billaura-backup-before-clear-${localDay()}.json`, JSON.stringify(data), 'application/json');
     } catch (e) {}
     products = []; invoices = []; customers = []; suppliers = []; expenses = []; stockMovements = []; purchases = [];
     banks = []; bankTxns = []; otherIncome = []; loans = [];
@@ -3602,7 +3612,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // ---------- Daily summary, low-stock alert, reminder queue ----------
   function lowStockItems() { return products.filter(p => (Number(p.stock) || 0) <= (Number(p.lowStock) || settings.lowStockDefault || 5)); }
   function dailySummary(dayIso) {
-    const day = dayIso || new Date().toISOString().slice(0, 10);
+    const day = dayIso || localDay();
     const same = d => { const x = new Date(d); return !isNaN(x) && (x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0')) === day; };
     const docs = invoices.filter(i => same(i.date));
     const sales = docs.filter(i => (i.docType || 'sale') === 'sale');
@@ -3635,19 +3645,19 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function sendDailySummary() {
     const num = settings.ownerWhatsapp || settings.storeWhatsapp || settings.phone || '';
-    settings.summarySentOn = new Date().toISOString().slice(0, 10); persist();
+    settings.summarySentOn = localDay(); persist();
     if (num) sendWhatsApp(num, dailySummaryText()); else window.open('https://wa.me/?text=' + encodeURIComponent(dailySummaryText()), '_blank');
   }
   function homeAlerts() {
     let h = '';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const low = lowStockItems();
     try { if (window.BillauraExt && BillauraExt.homeAlerts) h += BillauraExt.homeAlerts(); } catch (e) {}
     if (low.length && settings.lowDismissed !== today) {
       const out = low.filter(p => (Number(p.stock) || 0) <= 0).length;
       h += `<div class="home-alert warn"><div class="ha-t"><b>${low.length} item${low.length === 1 ? '' : 's'} low on stock</b><span>${out ? out + ' out of stock · ' : ''}${escapeHtml(low.slice(0, 2).map(p => p.name).join(', '))}${low.length > 2 ? '…' : ''}</span></div><button data-view="low-stock">View</button><button class="x" data-action="dismiss-low" aria-label="Dismiss">✕</button></div>`;
     }
-    if (can('reports') && !isStaff() && new Date().getHours() >= 19 && settings.summarySentOn !== today && settings.summaryPrompt !== false && invoices.some(i => new Date(i.date).toISOString().slice(0, 10) === today)) {
+    if (can('reports') && !isStaff() && new Date().getHours() >= 19 && settings.summarySentOn !== today && settings.summaryPrompt !== false && invoices.some(i => localDay(new Date(i.date)) === today)) {
       h += `<div class="home-alert info"><div class="ha-t"><b>Today's summary is ready</b><span>Send your sales report on WhatsApp</span></div><button data-action="send-daily-summary">Send</button><button class="x" data-action="dismiss-summary" aria-label="Dismiss">✕</button></div>`;
     }
     return h;
@@ -3655,7 +3665,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   let _remQueue = [];
   function openRemindQueue() {
     const rows = customers.map(c => ({ c, due: customerBalance(c.id, c.name, c.phone).due })).filter(x => x.due > 0.001 && x.c.phone).sort((a, b) => b.due - a.due);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     _remQueue = rows.filter(x => (settings.remindedOn || {})[x.c.id] !== today).map(x => x.c.id);
     window._rqTotal = _remQueue.length;
     drawRemindQueue(_remQueue.length);
@@ -3688,7 +3698,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function srList() { return (settings.serviceReminders = settings.serviceReminders || []); }
   function viewServiceReminders() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const list = srList().slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
     return `<div class="fade-in" style="padding:14px 0 90px">
       <p class="text-sm text-secondary" style="padding:0 16px 10px">Set a date to remind a customer about a service, refill, renewal or follow-up. Due reminders appear in red.</p>
@@ -5126,7 +5136,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ].join(','));
       });
     }
-    downloadText(templateOnly ? 'billaura-products-template.csv' : `billaura-products-${new Date().toISOString().slice(0, 10)}.csv`, rows.join('\r\n'));
+    downloadText(templateOnly ? 'billaura-products-template.csv' : `billaura-products-${localDay()}.csv`, rows.join('\r\n'));
     toast(templateOnly ? 'Template downloaded' : `${products.length} products exported`);
   }
 
@@ -5608,7 +5618,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const showBarcode = true;
     const conv = (_pmDraft.unit2 && _pmDraft.unitRate) ? `<div class="pm-conv">1 ${escapeHtml(_pmDraft.unit.toUpperCase())} = ${escapeHtml(_pmDraft.unitRate)} ${escapeHtml(_pmDraft.unit2.toUpperCase())}</div>` : '';
     const fl = (label, inner) => `<div class="pm-f"><span class="pm-fl">${label}</span>${inner}</div>`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     $('#modalRoot').innerHTML = `<div class="modal-overlay"><div class="pm-page">
       <div class="pm-head"><button class="pm-back" data-action="close-modal" aria-label="Back">←</button><h2>${p ? 'Edit Item' : 'Add Item'}</h2></div>
       <form id="productForm" autocomplete="off" class="pm-scroll">
@@ -5726,7 +5736,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           <div class="form-group"><label class="form-label">Opening balance</label>
             <input class="form-input" name="openBal" type="number" inputmode="decimal" min="0" step="any" value="${c && c.openBal ? c.openBal : ''}" placeholder="0" /></div>
           <div class="form-group"><label class="form-label">As of date</label>
-            <input class="form-input" name="openDate" type="date" value="${escapeHtml(c && c.openDate ? String(c.openDate).slice(0, 10) : new Date().toISOString().slice(0, 10))}" /></div>
+            <input class="form-input" name="openDate" type="date" value="${escapeHtml(c && c.openDate ? String(c.openDate).slice(0, 10) : localDay())}" /></div>
         </div>
         <div class="pf-radio" id="pfOpenType"><label><input type="radio" name="openType" value="recv" ${!c || c.openType !== 'pay' ? 'checked' : ''}><span>To Receive</span></label><label><input type="radio" name="openType" value="pay" ${c && c.openType === 'pay' ? 'checked' : ''}><span>To Pay</span></label></div>
         <div class="pf-hint">Opening balance is what the party already owes you (To Receive) or what you owe them (To Pay) before you started using Billaura. It shows in the party balance, statement and reports.</div>
@@ -5763,7 +5773,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       ['billingName', 'shipping', 'tin', 'group'].forEach(k => { if (fd.has(k)) rec[k] = String(fd.get(k) || '').trim(); });
       { const cl = parseFloat(fd.get('creditLimit')); rec.creditLimit = cl > 0 ? cl : undefined; }
       rec.email = String(fd.get('email') || '').trim();
-      { const ob = Math.round((parseFloat(fd.get('openBal')) || 0) * 100) / 100; rec.openBal = ob > 0 ? ob : undefined; rec.openType = ob > 0 ? (fd.get('openType') === 'pay' ? 'pay' : 'recv') : undefined; rec.openDate = ob > 0 ? (String(fd.get('openDate') || '') || new Date().toISOString().slice(0, 10)) : undefined; if (!(ob > 0)) { rec.openSettled = undefined; rec.openPays = undefined; } }
+      { const ob = Math.round((parseFloat(fd.get('openBal')) || 0) * 100) / 100; rec.openBal = ob > 0 ? ob : undefined; rec.openType = ob > 0 ? (fd.get('openType') === 'pay' ? 'pay' : 'recv') : undefined; rec.openDate = ob > 0 ? (String(fd.get('openDate') || '') || localDay()) : undefined; if (!(ob > 0)) { rec.openSettled = undefined; rec.openPays = undefined; } }
       if (c) {
         // keep old invoices attached when the name changes
         const oldName = c.name;
@@ -5824,7 +5834,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function openExpenseModal(ex, presetCat) {
     editingId = ex ? ex.id : null;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const dval = ex ? dayKey(ex.date) : today;
     const cats = expenseCategories();
     $('#modalRoot').innerHTML = modalShell(ex ? 'Edit Expense' : 'Add Expense', `
@@ -5987,7 +5997,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const tabs = `<div class="vy-tabs"><button class="vy-tab ${homeTab === 'txn' ? 'active' : ''}" data-action="home-tab" data-tab="txn">Activity</button><button class="vy-tab ${homeTab === 'party' ? 'active' : ''}" data-action="home-tab" data-tab="party">Parties</button></div>`;
     const ql = (ic, label, attr, red) => `<button class="ql" ${attr}><div class="ql-ic ${red ? 'red' : ''}">${ico(ic)}</div><span>${label}</span></button>`;
     const quick = `<div class="sc-wrap"><div class="quick-links">
-      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('sales') ? ql('print', 'Gate Pass', 'data-view="gp-list"') + ql('docs', 'Challan', 'data-view="dc-list"') + ql('box', 'Stock Reg', 'data-view="stk-list"') + ql('report', 'Daily Ledger', 'data-view="stk-daily"') : ''}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
+      ${ql('receipt', 'New Entry', 'data-action="sheet-add-txn"', true)}${can('docs') ? ql('print', 'Gate Pass', 'data-view="gp-list"') + ql('docs', 'Challan', 'data-view="dc-list"') : ''}${can('stock_register') ? ql('box', 'Stock Reg', 'data-view="stk-list"') + ql('report', 'Daily Ledger', 'data-view="stk-daily"') : ''}${can('reports') ? ql('report', 'Sales Report', 'data-view="sale-report"') : ''}${can('settings') ? ql('gear', 'Bill Settings', 'data-view="txn-settings"') : ''}${ql('chevR', 'More', 'data-action="sheet-more"')}</div></div>`;
     let body = '';
     if (homeTab === 'txn') {
       const list = allTxns().filter(t => !q || t.name.toLowerCase().includes(q) || String(t.no).toLowerCase().includes(q)).slice(0, 60);
@@ -6133,7 +6143,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], ['Stock Register', 'data-view="stk-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
         ${tg('purchase', 'cart', 'Purchase')}${msub('purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment - Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"']])}
         ${mrow('wallet', 'Expenses', 'data-view="expenses"')}${mrow('users', 'Parties (Customers)', 'data-view="customers"')}${mrow('store', 'My Online Store', 'data-view="online-store"')}${mrow('report', 'Reports', 'data-view="reports"')}
-        ${mrow('box', 'Stock Register', 'data-view="stk-list"')}${mrow('box', 'Daily Stock Ledger', 'data-view="stk-daily"')}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
+        ${can('stock_register') ? mrow('box', 'Stock Register', 'data-view="stk-list"') + mrow('box', 'Daily Stock Ledger', 'data-view="stk-daily"') : ''}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
       ${window.BillauraExt && BillauraExt.menuCard ? BillauraExt.menuCard() : ''}
       <div class="menu-card"><div class="menu-h">Cash &amp; Bank</div>${mrow('bank', 'Bank Accounts', 'data-view="banks"')}${mrow('cash', 'Cash In-Hand', 'data-view="cash-in-hand"')}${mrow('cheque', 'Cheques', 'data-view="cheques"')}${mrow('loan', 'Loan Accounts', 'data-view="loans"')}</div>
       <div class="menu-card"><div class="menu-h">Tools</div>
@@ -6332,7 +6342,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function emailBackup() {
     const n = invoices.length;
-    location.href = 'mailto:?subject=' + encodeURIComponent('Billaura backup ' + new Date().toISOString().slice(0, 10)) + '&body=' + encodeURIComponent(`Download the backup file first (Menu → Backup to phone), then attach it to this email.\n\n${settings.businessName}: ${n} invoices, ${products.length} items.`);
+    location.href = 'mailto:?subject=' + encodeURIComponent('Billaura backup ' + localDay()) + '&body=' + encodeURIComponent(`Download the backup file first (Menu → Backup to phone), then attach it to this email.\n\n${settings.businessName}: ${n} invoices, ${products.length} items.`);
   }
 
   document.addEventListener('input', e => {
@@ -6348,7 +6358,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     try {
       const data = { products, invoices, customers, suppliers, expenses, stockMovements, purchases, banks, bankTxns, otherIncome, loans, settings, invoiceCounter, exportedAt: new Date().toISOString() };
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-      a.download = `billaura-auto-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      a.download = `billaura-auto-backup-${localDay()}.json`; a.click();
       localStorage.setItem('billaura_last_autobackup', String(Date.now()));
     } catch (e) {}
   }
@@ -6829,11 +6839,11 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'open-payment-reminders': setView('payment-reminders'); break;
       case 'open-service-reminders': setView('service-reminders'); break;
       case 'remind-all': openRemindQueue(); break;
-      case 'rq-send': { const c = customers.find(x => x.id === id); if (c) { sendWhatsApp(c.phone, reminderText(c)); (settings.remindedOn = settings.remindedOn || {})[c.id] = new Date().toISOString().slice(0, 10); persist(); } const tot = _remQueue.length; _remQueue.shift(); drawRemindQueue(window._rqTotal || tot); break; }
+      case 'rq-send': { const c = customers.find(x => x.id === id); if (c) { sendWhatsApp(c.phone, reminderText(c)); (settings.remindedOn = settings.remindedOn || {})[c.id] = localDay(); persist(); } const tot = _remQueue.length; _remQueue.shift(); drawRemindQueue(window._rqTotal || tot); break; }
       case 'rq-skip': _remQueue.shift(); drawRemindQueue(window._rqTotal || 0); break;
       case 'send-daily-summary': sendDailySummary(); render(); break;
-      case 'dismiss-summary': settings.summarySentOn = new Date().toISOString().slice(0, 10); persist(); render(); break;
-      case 'dismiss-low': settings.lowDismissed = new Date().toISOString().slice(0, 10); persist(); render(); break;
+      case 'dismiss-summary': settings.summarySentOn = localDay(); persist(); render(); break;
+      case 'dismiss-low': settings.lowDismissed = localDay(); persist(); render(); break;
       case 'remind-sms': { const c = customers.find(x => x.id === id); if (!c) break; if (!c.phone) { toast('No phone number saved for ' + c.name); break; } window.location.href = 'sms:' + String(c.phone).replace(/[^\d+]/g, '') + '?body=' + encodeURIComponent(reminderText(c)); break; }
       case 'sr-edit': openSrModal(id); break;
       case 'sr-save': {
@@ -6865,7 +6875,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `billaura-backup-${new Date().toISOString().slice(0,10)}.json`;
+        a.download = `billaura-backup-${localDay()}.json`;
         a.click();
         toast('Backup downloaded');
         break;
@@ -7043,7 +7053,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'open-statement': { const c = customers.find(x => x.id === id); if (c) openStatement(c); break; }
       case 'statement-pdf': { const c = customers.find(x => x.id === id); if (c) statementPDF(c); break; }
       case 'statement-wa': { const c = customers.find(x => x.id === id); if (c) sendWhatsApp(c.phone, statementText(c)); break; }
-      case 'remind-customer': { const c = customers.find(x => x.id === id); if (c) { sendWhatsApp(c.phone, reminderText(c)); (settings.remindedOn = settings.remindedOn || {})[c.id] = new Date().toISOString().slice(0, 10); persist(); if (currentView === 'payment-reminders') setTimeout(render, 300); } break; }
+      case 'remind-customer': { const c = customers.find(x => x.id === id); if (c) { sendWhatsApp(c.phone, reminderText(c)); (settings.remindedOn = settings.remindedOn || {})[c.id] = localDay(); persist(); if (currentView === 'payment-reminders') setTimeout(render, 300); } break; }
       case 'remind-invoice': { const inv = invoices.find(x => x.id === id); if (inv) { const c = custOfInvoice(inv); sendWhatsApp(c.phone, reminderText(c, inv)); } break; }
       case 'db-range': dbRange = t.dataset.v; render(); break;
       case 'db-mode': dbMode = t.dataset.v; render(); break;
@@ -7557,7 +7567,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `billaura-backup-${new Date().toISOString().slice(0,10)}.json`;
+        a.download = `billaura-backup-${localDay()}.json`;
         a.click();
         toast('Backup downloaded');
         break;
@@ -8787,11 +8797,11 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     get products() { return products; }, get customers() { return customers; }, get suppliers() { return suppliers; },
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },
-    uid, round2, money, escapeHtml, formatDate, initials, ico, toast, askConfirm, closeModal, modalShell, persist, setView, render,
+    localDay, uid, round2, money, escapeHtml, formatDate, initials, ico, toast, askConfirm, closeModal, modalShell, persist, setView, render,
     syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, tplCtx, docWord, invExtraRows, generatePDF, modeChips, supplierBalance, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
-    purgeMoves, categoryList, normalizeCategory, netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
+    localDay, purgeMoves, categoryList, normalizeCategory, netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
     setDocCtx(c) { docCtx = c; },
     afterRestore() { normalizeData(); migrateIds(); persist(); migrateData(); },
