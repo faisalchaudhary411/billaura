@@ -15,6 +15,9 @@
   let Q = '', PID = null, PAGE = 1, SHEET_ID = null, locT = null;
   const ROWS_PER_PAGE = 14;
   const DAYS = 30;
+  let RG = { from: '', to: '' };   // chosen period on the item register; empty = last 30 days
+  const dk = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const periodLabel = () => RG.all ? 'All dates' : (RG.from || RG.to) ? (RG.from || 'start') + ' to ' + (RG.to || 'today') : 'Last ' + DAYS + ' days';
 
   ['stk-open', 'stk-page', 'stk-add-item', 'stk-add-item-named', 'stk-save-new-item',
     'stk-in', 'stk-out', 'stk-save-adj', 'stk-manual', 'stk-save-manual',
@@ -115,7 +118,7 @@
       all.unshift({ mid: g.mid, date: g.date, name: p.name, prev: before, inn: g.inn, out: g.out, bal: after, location: g.location, note: g.note, maker: g.maker, party: g.party || '', partyNo: g.partyNo || '' });
       bal = before;
     }
-    const withBal = full ? all : all.filter(r => new Date(r.date).getTime() >= cutoff);
+    const withBal = full || RG.all ? all : (RG.from || RG.to) ? all.filter(r => { const k = dk(r.date); return (!RG.from || k >= RG.from) && (!RG.to || k <= RG.to); }) : all.filter(r => new Date(r.date).getTime() >= cutoff);
     return { product: p, rows: withBal, current };
   }
 
@@ -217,7 +220,7 @@ tr.e td{height:28px}
   <div>Item / آئٹم<b>${h(itemTitle)}</b></div>
   <div>Current stock<b>${h(qtyTxt(current))}${p.unit ? ' ' + h(p.unit) : ''}</b></div>
   <div>Prepared by<b>${h(maker || '—')}</b></div>
-  <div>Period<b>Last ${DAYS} days</b></div>
+  <div>Period<b>${h(periodLabel())}</b></div>
 </div>
 <table>
   <thead>
@@ -364,7 +367,7 @@ tr.e td{height:28px}
           </div>
           ${E.docChip ? E.docChip(r.note) : ''}${C().can('items_edit') && r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
         </div>`;
-      }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in the last ${DAYS} days. Use Stock In / Out below.</div>`;
+      }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in this period. Change the dates above${C().can('items_edit') ? ' or use Stock In / Out below' : ''}.</div>`;
 
       return `<div class="fade-in" style="padding:12px 16px 110px">
         <div class="doc-card" style="border-left:4px solid ${col}">
@@ -384,7 +387,9 @@ tr.e td{height:28px}
           <label class="form-label">Location (saved on item)</label>
           <input class="form-input" id="srLoc" data-in="stk-loc" value="${h(loc)}" placeholder="Location" autocomplete="off">
         </div>
-        <div class="text-sm text-secondary" style="margin:8px 0 6px">Last ${DAYS} days · page ${pageNo + 1}/${pgs.length}</div>
+        <div class="srp-bar"><input type="date" class="sr-dt" data-in="stk-from" value="${h(RG.from)}" aria-label="From"><span class="sr-to">TO</span><input type="date" class="sr-dt" data-in="stk-to" value="${h(RG.to)}" aria-label="To"></div>
+        <div class="chip-row" style="margin-bottom:6px">${[['30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All dates']].map(x => `<button type="button" class="cat-chip${(x[0] === '30' && !RG.from && !RG.to && !RG.all) || (x[0] === 'all' && RG.all) ? ' active' : ''}" data-action="stk-pre" data-p="${x[0]}">${x[1]}</button>`).join('')}</div>
+        <div class="text-sm text-secondary" style="margin:8px 0 6px">${h(periodLabel())} · page ${pageNo + 1}/${pgs.length}</div>
         ${pgs.length > 1 ? `<div class="chip-row" style="margin-bottom:8px">${pgs.map((_, i) =>
           `<button type="button" class="cat-chip${i === pageNo ? ' active' : ''}" data-action="stk-page" data-v="${i + 1}">${i + 1}</button>`
         ).join('')}</div>` : ''}
@@ -432,6 +437,7 @@ tr.e td{height:28px}
   };
 
   A['stk-open'] = t => {
+    if (((t.dataset && t.dataset.id) || '') !== PID) RG = { from: '', to: '' };
     const id = t.dataset && t.dataset.id;
     if (!id) return toast('Item missing');
     PID = id;
@@ -451,6 +457,17 @@ tr.e td{height:28px}
   };
   // Delete a manual stock entry (stock in / out, opening or edited stock): puts the stock back and removes the row
   // from the register and the Daily Ledger. Rows that belong to an invoice or purchase are removed by deleting that document.
+  E.inputs['stk-from'] = el => { RG.all = false; RG.from = el.value; PAGE = 1; C().render(); };
+  E.inputs['stk-to'] = el => { RG.all = false; RG.to = el.value; PAGE = 1; C().render(); };
+  A['stk-pre'] = t => {
+    const p = t.dataset.p, d = new Date(), y = d.getFullYear(), m = d.getMonth(), f = x => dk(x.toISOString());
+    RG = { from: '', to: '' }; PAGE = 1;
+    if (p === 'all') RG.all = true;
+    else if (p === 'month') { RG.from = dk(new Date(y, m, 1, 12).toISOString()); RG.to = dk(d.toISOString()); }
+    else if (p === 'lastmonth') { RG.from = dk(new Date(y, m - 1, 1, 12).toISOString()); RG.to = dk(new Date(y, m, 0, 12).toISOString()); }
+    C().render();
+  };
+  E.perms['stk-pre'] = 'stock_register';
   A['stk-del-move'] = async t => {
     const mv = C().stockMovements, i = mv.findIndex(x => x.id === t.dataset.mid);
     if (i < 0) { C().toast('Entry not found'); return; }

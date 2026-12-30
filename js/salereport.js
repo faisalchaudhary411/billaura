@@ -132,7 +132,7 @@
     saveBlob(blob, name);
   }
   const busy = fn => async () => { C().closeModal(); C().toast('Preparing…'); try { await fn(); } catch (e) { C().toast(e.message || 'Could not create the file', 4000); } };
-  A['sr-pdf-open'] = busy(async () => { const b = await pdfBlob(); if (window.Capacitor) return saveBlob(b, fname('pdf')); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, fname('pdf')); });
+  A['sr-pdf-open'] = busy(async () => { const b = await pdfBlob(); if (window.BillauraNative) return BillauraNative.openBlob(b, fname('pdf'), 'application/pdf'); if (window.Capacitor) return saveBlob(b, fname('pdf')); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, fname('pdf')); });
   A['sr-pdf-save'] = busy(async () => saveBlob(await pdfBlob(), fname('pdf')));
   A['sr-pdf-share'] = busy(async () => shareBlob(await pdfBlob(), fname('pdf'), 'application/pdf'));
   A['sr-pdf-print'] = busy(async () => window.BillauraTemplates.printHTML(reportHTML()));
@@ -149,7 +149,7 @@
     return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
   const XT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  A['sr-xls-open'] = busy(async () => saveBlob(await xlsBlob(), fname('xlsx')));
+  A['sr-xls-open'] = busy(async () => { const b = await xlsBlob(); if (window.BillauraNative) return BillauraNative.openBlob(b, fname('xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); saveBlob(b, fname('xlsx')); });
   A['sr-xls-save'] = busy(async () => saveBlob(await xlsBlob(), fname('xlsx')));
   A['sr-xls-share'] = busy(async () => shareBlob(await xlsBlob(), fname('xlsx'), XT));
 })();

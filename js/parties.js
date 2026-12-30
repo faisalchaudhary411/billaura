@@ -78,7 +78,7 @@ const C = () => window.BillauraCore, A = E.actions;
     C().closeModal(); reopen();
   };
   A['pty-more'] = () => {
-    sheet('More Options', `<div class="pty-body"><div class="pty-opt" data-action="pty-bulk-rem">Bulk Payment Reminder</div><div class="pty-opt" data-action="pty-bulk-msg">Bulk Message</div>
+    sheet('More Options', `<div class="pty-body"><div class="pty-opt" data-action="pty-bulk-rem">Bulk Payment Reminder</div><div class="pty-opt" data-action="pty-bulk-msg">Bulk Message</div><div class="pty-opt" data-action="pty-contacts">Import from Contacts</div>
       <label class="pty-chk"><span>Sort by Name [A-Z]</span><input type="checkbox" id="ptySort" ${SORTAZ ? 'checked' : ''} data-action="pty-sort"></label></div>`);
   };
   A['pty-sort'] = t => { SORTAZ = !!t.checked; C().closeModal(); reopen(); };

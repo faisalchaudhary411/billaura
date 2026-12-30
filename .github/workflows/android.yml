@@ -67,6 +67,7 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           grep -q POST_NOTIFICATIONS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' "$M"
+          grep -q READ_CONTACTS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application#' "$M"
           grep -n "POST_NOTIFICATIONS" "$M"
       - name: Pinch zoom and native print bridge
         working-directory: android-app

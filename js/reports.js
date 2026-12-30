@@ -312,19 +312,34 @@
 
   // ---- item / stock
   const stockStatus = [['all', 'All'], ['in', 'In stock'], ['low', 'Low stock'], ['out', 'Out of stock']];
+  // stock quantity of every item on a past date: today's stock with the later movements taken back
+  const stockOn = asof => {
+    const out = new Map(), md = E.moveDateFn ? E.moveDateFn() : (m => m.date);
+    C().products.forEach(p => out.set(p.id, Number(p.stock) || 0));
+    C().stockMovements.forEach(m => {
+      if (!m || !out.has(m.productId)) return;
+      const k = day(md(m)); if (!(k > asof)) return;
+      const both = m.innQty != null || m.outQty != null, t = String(m.type || '').toLowerCase();
+      const inn = both ? (Number(m.innQty) || 0) : ((t === 'in' || t === 'purchase' || t === 'return' || t === 'opening') ? Math.abs(Number(m.qty) || 0) : 0);
+      const o = both ? (Number(m.outQty) || 0) : (inn ? 0 : Math.abs(Number(m.qty) || 0));
+      out.set(m.productId, r3(out.get(m.productId) - inn + o));
+    });
+    return out;
+  };
   const statusOf = p => { const s = Number(p.stock) || 0; return s <= 0 ? 'out' : s <= C().lowLimit(p) ? 'low' : 'in'; };
   def('stock', {
-    title: 'Stock Summary Report', group: 'Item / Stock', period: false,
+    title: 'Stock Summary Report', group: 'Item / Stock', period: false, asof: true,
     tabs: [{ k: 'cat', label: 'Item Category', opts: catOpts }, { k: 'status', label: 'Stock Status', opts: stockStatus }, { k: 'item', label: 'Item Name', text: true, ph: 'Item name' }],
-    defaults: { cat: '', status: 'all', item: '' },
+    defaults: { cat: '', status: 'all', item: '', asof: '' },
     build(R) {
+      const AS = R.asof && R.asof < day(new Date()) ? R.asof : '', SM = AS ? stockOn(AS) : null, qOf = p => SM ? (SM.get(p.id) || 0) : (Number(p.stock) || 0);
       const r = C().products.filter(p => (!R.cat || p.category === R.cat) && (R.status === 'all' || statusOf(p) === R.status) && has(p.name, R.item)).sort((a, b) => lc(a.name) < lc(b.name) ? -1 : 1);
-      const val = p => (Number(p.stock) || 0) * (Number(p.cost) || 0);
+      const val = p => qOf(p) * (Number(p.cost) || 0);
       return {
-        subtitle: ['As of ' + K.dmy(day(new Date()))],
-        summary: [{ l: 'Items', v: String(r.length) }, { l: 'Stock Qty', v: String(r3(r.reduce((s, p) => s + (Number(p.stock) || 0), 0))) }, { l: 'Stock Value', v: cur() + ' ' + m(r.reduce((s, p) => s + val(p), 0)) }],
+        subtitle: ['As of ' + K.dmy(AS || day(new Date()))],
+        summary: [{ l: 'Items', v: String(r.length) }, { l: 'Stock Qty', v: String(r3(r.reduce((s, p) => s + qOf(p), 0))) }, { l: 'Stock Value', v: cur() + ' ' + m(r.reduce((s, p) => s + val(p), 0)) }],
         cols: [{ t: 'Item', k: 'txt' }, { t: 'Category', k: 'txt', w: 90 }, { t: 'Sale Price', k: 'money' }, { t: 'Purchase Price', k: 'money' }, { t: 'Stock Qty', k: 'qty', sum: 1 }, { t: 'Stock Value', k: 'money', sum: 1 }],
-        rows: r.map(p => [p.name, p.category || '', p.price || 0, p.cost || 0, Number(p.stock) || 0, r2(val(p))]), note: 'Stock value = stock quantity x purchase price.', empty: 'No items match.'
+        rows: r.map(p => [p.name, p.category || '', p.price || 0, p.cost || 0, qOf(p), r2(val(p))]), note: 'Stock value = stock quantity x purchase price' + (AS ? ' (quantities on ' + K.dmy(AS) + ' worked out from the stock register; prices are today\'s).' : '.'), empty: 'No items match.'
       };
     }
   });
@@ -386,12 +401,13 @@
     }
   });
   def('scat', {
-    title: 'Stock Summary By Item Category', group: 'Item / Stock', period: false,
-    build() {
-      const o = {}; C().products.forEach(p => { const k = p.category || 'Uncategorised', a = o[k] = o[k] || { n: 0, q: 0, v: 0 }; a.n++; a.q += Number(p.stock) || 0; a.v += (Number(p.stock) || 0) * (Number(p.cost) || 0); });
+    title: 'Stock Summary By Item Category', group: 'Item / Stock', period: false, asof: true, defaults: { asof: '' },
+    build(R) {
+      const AS = R && R.asof && R.asof < day(new Date()) ? R.asof : '', SM = AS ? stockOn(AS) : null;
+      const o = {}; C().products.forEach(p => { const k = p.category || 'Uncategorised', a = o[k] = o[k] || { n: 0, q: 0, v: 0 }, q = SM ? (SM.get(p.id) || 0) : (Number(p.stock) || 0); a.n++; a.q += q; a.v += q * (Number(p.cost) || 0); });
       const ks = names(o);
       return {
-        subtitle: ['As of ' + K.dmy(day(new Date()))],
+        subtitle: ['As of ' + K.dmy(AS || day(new Date()))],
         summary: [{ l: 'Categories', v: String(ks.length) }, { l: 'Stock Qty', v: String(r3(ks.reduce((s, k) => s + o[k].q, 0))) }, { l: 'Stock Value', v: cur() + ' ' + m(ks.reduce((s, k) => s + o[k].v, 0)) }],
         cols: [{ t: 'Category', k: 'txt' }, { t: 'Items', k: 'num', sum: 1 }, { t: 'Stock Qty', k: 'qty', sum: 1 }, { t: 'Stock Value', k: 'money', sum: 1 }], rows: ks.map(k => [k, o[k].n, r3(o[k].q), r2(o[k].v)]), empty: 'No items yet.'
       };
@@ -452,6 +468,7 @@
 
   // ------------------------------------------------------------------ engine
   const ST = {};
+  E.inputs['rk-asof'] = el => { const R = stateOf(el.dataset.ns); if (R) { R.asof = el.value; C().render(); } };
   const stateOf = k => (ST[k] = ST[k] || Object.assign({ range: 'month', from: '', to: '' }, D[k].defaults));
   const optLabel = (tab, v) => { const o = typeof tab.opts === 'function' ? tab.opts() : tab.opts; const x = (o || []).find(y => String(y[0]) === String(v)); return x ? x[1] : v; };
   const filterTexts = (d, R) => d.tabs.map(t => { const v = R[t.k]; if (v == null || v === '' || v === d.defaults[t.k]) return null; return t.label + ': ' + (t.text ? v : optLabel(t, v)); }).filter(Boolean);
@@ -468,9 +485,9 @@
     const cell = (v, c) => { if (v == null || v === '') return ''; if (c.k === 'date') return K.dmy(v); if (c.k === 'money') return m(v); if (c.k === 'qty') return String(r3(v)); return String(v); };
     const th = `<tr>${mo.cols.map(c => `<th>${h(c.t)}</th>`).join('')}</tr>`;
     let rowN = -1;
-    const tr = r => { rowN++; const id = mo.ids && mo.ids[rowN]; return `<tr${id ? ` class="rp-tap" data-action="${mo.idAct || 'view-invoice'}" data-id="${h(id)}"` : ''}>${mo.cols.map((c, j) => `<td class="${c.k === 'txt' ? 'l' : 'r'} ${c.t === 'Type' && r[j] === 'Cancelled' ? 'cx' : ''}">${h(cell(r[j], c))}</td>`).join('')}</tr>`; };
+    const tr = r => { rowN++; const id = mo.ids && mo.ids[rowN]; return `<tr${id ? ` class="rp-tap" data-action="${mo.idAct || 'view-invoice'}" data-id="${h(id)}"` : ''}>${mo.cols.map((c, j) => `<td class="${c.k === 'txt' ? 'l' : 'r'} ${c.t === 'Type' && r[j] === 'Cancelled' ? 'cx' : ''}">${K.isItemCol(c) ? K.thumbName(r[j], 22) : ''}${h(cell(r[j], c))}</td>`).join('')}</tr>`; };
     let body = '', n = 0; const LIM = 200;
-    if (mo.groups) { mo.groups.forEach(g => { if (n >= LIM) return; body += `<tr class="g"><td colspan="${mo.cols.length}">${h(g.title)}${g.sub ? ' · ' + h(g.sub) : ''}</td></tr>`; g.rows.forEach(r => { if (n++ < LIM) body += tr(r); }); }); }
+    if (mo.groups) { mo.groups.forEach(g => { if (n >= LIM) return; body += `<tr class="g"><td colspan="${mo.cols.length}">${K.thumbId(g.pid, 24)}${h(g.title)}${g.sub ? ' · ' + h(g.sub) : ''}</td></tr>`; g.rows.forEach(r => { if (n++ < LIM) body += tr(r); }); }); }
     else (mo.rows || []).forEach(r => { if (n++ < LIM) body += tr(r); });
     const total = mo.groups ? mo.groups.reduce((s, g) => s + g.rows.length, 0) : (mo.rows || []).length;
     if (!total) return `<div class="sr-empty">${h(mo.empty || 'Nothing to show.')}</div>`;
@@ -496,7 +513,7 @@
         const chips = d.tabs.map(t => [t.k, t.label, (R[t.k] === '' || R[t.k] == null) ? 'All' : (t.text ? R[t.k] : optLabel(t, R[t.k]))]);
         const sub = mo && mo.subtitle && !d.period ? `<div class="rp-sub">${h(mo.subtitle.join(' · '))}</div>` : '';
         return `<div class="sr rp fade-in">
-          ${d.period ? K.periodBar(key, R) : ''}
+          ${d.period ? K.periodBar(key, R) : ''}${d.asof ? `<div class="sr-top"><div class="sr-dts" style="width:100%"><span class="sr-to" style="padding:0 8px 0 0">AS OF</span><input type="date" class="sr-dt" data-ch="rk-asof" data-ns="${key}" value="${h(R.asof || day(new Date()))}" max="${h(day(new Date()))}" aria-label="As of date"></div></div>` : ''}
           ${d.tabs.length ? K.chips(key, chips) : ''}${sub}
           <div class="sr-body">
             ${err ? `<div class="sr-empty">${h(err)}</div>` : ''}

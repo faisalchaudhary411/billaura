@@ -24,4 +24,35 @@
     if (this instanceof HTMLAnchorElement && e && e.type === 'click' && isDl(this)) { saveBlobUrl(this.href, this.download); return true; }
     return od.apply(this, arguments);
   };
+
+  // ---- BillauraNative: open a file in the phone's own viewer, and read phone contacts ----
+  function blobToB64(blob) { return new Promise(function (res, rej) { var f = new FileReader(); f.onload = function () { res(String(f.result).split(',')[1]); }; f.onerror = rej; f.readAsDataURL(blob); }); }
+  window.BillauraNative = {
+    // Opens the file straight in a viewer app (PDF reader, Sheets...). Falls back to the share sheet if no viewer plugin.
+    openBlob: function (blob, name, mime) {
+      var safe = String(name || 'billaura-file').replace(/[^\w.\- ]+/g, '_');
+      return blobToB64(blob).then(function (b64) {
+        return P.Filesystem.writeFile({ path: safe, data: b64, directory: 'CACHE' }).then(function (w) {
+          if (P.FileOpener) return P.FileOpener.open({ filePath: w.uri, contentType: mime || blob.type || 'application/pdf', openWithDefault: true }).catch(function () { return P.Share.share({ title: safe, url: w.uri, dialogTitle: 'Open with' }); });
+          return P.Share.share({ title: safe, url: w.uri, dialogTitle: 'Open with' });
+        });
+      }).catch(function () {});
+    },
+    // Returns [{name, phone}] from the phone's contacts (asks permission once)
+    pickContacts: function () {
+      if (!P.Contacts) return Promise.reject(new Error('no-plugin'));
+      return P.Contacts.requestPermissions().then(function (r) {
+        if (r && r.contacts && r.contacts !== 'granted') throw new Error('denied');
+        return P.Contacts.getContacts({ projection: { name: true, phones: true } });
+      }).then(function (r) {
+        var out = [];
+        ((r && r.contacts) || []).forEach(function (c) {
+          var nm = c.name && (c.name.display || [c.name.given, c.name.family].filter(Boolean).join(' ')) || '';
+          var ph = (c.phones && c.phones[0] && c.phones[0].number) || '';
+          if (nm || ph) out.push({ name: String(nm).trim(), phone: String(ph).trim() });
+        });
+        return out;
+      });
+    }
+  };
 })();

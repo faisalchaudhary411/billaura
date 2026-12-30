@@ -12,7 +12,7 @@
   const q3 = n => String(r3(n));
   const T = () => window.BillauraTemplates;
 
-  let DAY = '', Q = '', FILT = 'all', lastSeen = 0;
+  let DAY = '', TO = '', Q = '', FILT = 'all', lastSeen = 0;
 
   const key = iso => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso; const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const today = () => key(new Date().toISOString());
@@ -20,7 +20,7 @@
   const nice = k => new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
   const canMoney = () => { try { return !C().isStaff() || C().can('reports'); } catch (e) { return true; } };
 
-  E.perms['dl-prev'] = null; E.perms['dl-next'] = null; E.perms['dl-today'] = null; E.perms['dl-f'] = null; E.perms['dl-preview'] = null;
+  E.perms['dl-pre'] = null; E.perms['dl-prev'] = null; E.perms['dl-next'] = null; E.perms['dl-today'] = null; E.perms['dl-f'] = null; E.perms['dl-preview'] = null;
 
   const dirOf = m => {
     const t = String(m.type || '').toLowerCase();
@@ -36,7 +36,9 @@
   };
 
   // ---- build the day ----
-  function compute(day) {
+  function compute(day, to) {
+    to = to || day;
+    const inR = k => k >= day && k <= to;
     const c = C(), prods = c.products || [];
     const byId = new Map(prods.map(p => [p.id, p]));
     const rows = new Map(); // id|name -> row
@@ -62,7 +64,7 @@
       list.sort((a, b) => (new Date(a.date) - new Date(b.date)) || (b.idx - a.idx));
       let bal = Number((byId.get(pid) || {}).stock) || 0;
       for (let i = list.length - 1; i >= 0; i--) { const g = list[i]; g.after = bal; g.before = r3(bal - g.inn + g.out); bal = g.before; }
-      const dayRows = list.filter(g => key(g.date) === day);
+      const dayRows = list.filter(g => inR(key(g.date)));
       if (!dayRows.length) return;
       const r = rowFor(pid, (byId.get(pid) || {}).name || dayRows[0].name);
       r.open = dayRows[0].before; r.close = dayRows[dayRows.length - 1].after;
@@ -78,7 +80,7 @@
     // 2) sales / returns of the day (invoices from every page: Add Items, POS, challan, gate pass ...)
     let discounts = 0, invCount = 0, retCount = 0, billTotal = 0, noCostItems = 0;
     (c.invoices || []).forEach(inv => {
-      if (!inv || key(inv.date) !== day) return;
+      if (!inv || !inR(key(inv.date))) return;
       const t = inv.docType || 'sale';
       if (t === 'estimate') return;
       const isRet = t === 'return';
@@ -94,7 +96,7 @@
     // 3) purchases of the day (amount only; stock comes from the movements above)
     let buyTotal = 0;
     (c.purchases || []).forEach(pu => {
-      if (!pu || key(pu.date) !== day) return;
+      if (!pu || !inR(key(pu.date))) return;
       (pu.items || []).forEach(it => {
         const qty = Number(it.qty) || 0, price = Number(it.price) || 0, r = rowFor(it.productId, it.name);
         r.boughtAmt = r2(r.boughtAmt + qty * price); buyTotal += qty * price;
@@ -107,9 +109,9 @@
       return Object.assign(r, { sale, costNet: cost, profit: r2(sale - cost), net: r3(r.sold - r.retQty) });
     });
     const sum = list.reduce((s, r) => ({ sale: s.sale + r.sale, cost: s.cost + r.costNet, sold: s.sold + r.sold - r.retQty, inn: s.inn + r.inn, out: s.out + r.out }), { sale: 0, cost: 0, sold: 0, inn: 0, out: 0 });
-    let expenses = 0; (c.expenses || []).forEach(e => { if (e && key(e.date) === day) expenses += Number(e.amount) || 0; });
+    let expenses = 0; (c.expenses || []).forEach(e => { if (e && inR(key(e.date))) expenses += Number(e.amount) || 0; });
     const gross = r2(sum.sale - sum.cost);
-    return { day, list, sale: r2(sum.sale), cost: r2(sum.cost), gross, discounts: r2(discounts), netProfit: r2(gross - discounts), expenses: r2(expenses), afterExp: r2(gross - discounts - expenses),
+    return { day, to, label: day === to ? nice(day) : nice(day) + '  to  ' + nice(to), list, sale: r2(sum.sale), cost: r2(sum.cost), gross, discounts: r2(discounts), netProfit: r2(gross - discounts), expenses: r2(expenses), afterExp: r2(gross - discounts - expenses),
       qtySold: r3(sum.sold), qtyIn: r3(sum.inn), qtyOut: r3(sum.out), items: list.length, invCount, retCount, billTotal: r2(billTotal), buyTotal: r2(buyTotal), noCostItems };
   }
 
@@ -129,7 +131,7 @@
     const open = r.open != null ? q3(r.open) : '—', close = r.close != null ? q3(r.close) : '—';
     const pf = money && (r.sale || r.costNet) ? `<div class="dl-pl ${r.profit < 0 ? 'neg' : 'pos'}">${cur()} ${mny(r.sale)} sale · ${r.profit < 0 ? 'Loss' : 'Profit'} ${cur()} ${mny(r.profit)}${r.noCost ? ' <em title="No purchase price saved">*</em>' : ''}</div>` : '';
     return `<div class="dl-row" ${r.pid ? `data-action="stk-open" data-id="${h(r.pid)}"` : ''}>
-      <div class="dl-top"><b class="dl-nm">${h(r.name)}</b>${r.pid ? '<span class="dl-go">Register ›</span>' : ''}</div>
+      <div class="dl-top"><b class="dl-nm">${E.reportKit && r.pid ? E.reportKit.thumbId(r.pid, 26) : ''}${h(r.name)}</b>${r.pid ? '<span class="dl-go">Register ›</span>' : ''}</div>
       <div class="dl-flow"><span>Opening <b>${open}</b></span><span class="in">In <b>${r.inn ? '+' + q3(r.inn) : '0'}</b></span><span class="out">Out <b>${r.out ? '−' + q3(r.out) : '0'}</b></span><span>Closing <b>${close}</b></span></div>
       ${bits.length ? `<div class="dl-bits">${bits.join('')}</div>` : ''}${docsH}${pf}</div>`;
   }
@@ -157,12 +159,14 @@
     html() {
       if (E.reportKit) E.reportKit.use(() => dayModel());
       const now = Date.now(); if (!DAY || now - lastSeen > 30 * 60 * 1000) { DAY = today(); Q = ''; FILT = 'all'; } lastSeen = now;
-      const D = compute(DAY), chip = (f, l) => `<button type="button" class="dl-chip${FILT === f ? ' on' : ''}" data-action="dl-f" data-f="${f}">${l}</button>`;
+      const D = compute(DAY, TO), chip = (f, l) => `<button type="button" class="dl-chip${FILT === f ? ' on' : ''}" data-action="dl-f" data-f="${f}">${l}</button>`;
       return `<div class="fade-in dl-wrap">
-        <div class="dl-date"><button type="button" data-action="dl-prev" aria-label="Previous day">‹</button>
-          <label class="dl-dl"><input type="date" id="dlDate" data-in="dl-date" value="${h(DAY)}" max="${h(today())}"></label>
-          <button type="button" data-action="dl-next" aria-label="Next day" ${DAY >= today() ? 'disabled' : ''}>›</button>
-          ${DAY !== today() ? '<button type="button" class="dl-today" data-action="dl-today">Today</button>' : ''}</div>
+        <div class="dl-date"><button type="button" data-action="dl-prev" aria-label="Previous">‹</button>
+          <label class="dl-dl"><input type="date" id="dlDate" data-in="dl-date" value="${h(DAY)}" max="${h(today())}" aria-label="From"></label>
+          <span class="dl-to">to</span>
+          <label class="dl-dl"><input type="date" id="dlDateTo" data-in="dl-to" value="${h(TO || DAY)}" min="${h(DAY)}" max="${h(today())}" aria-label="To"></label>
+          <button type="button" data-action="dl-next" aria-label="Next" ${(TO || DAY) >= today() ? 'disabled' : ''}>›</button></div>
+        <div class="dl-chips" style="margin-bottom:6px">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['month', 'This month'], ['lastmonth', 'Last month']].map(x => `<button type="button" class="dl-chip" data-action="dl-pre" data-p="${x[0]}">${x[1]}</button>`).join('')}</div>
         <div id="dlCards">${cardsHTML(D)}</div>
         <input class="search-input" id="dlQ" data-in="dl-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
         <div class="dl-chips">${chip('all', 'All')}${chip('sold', 'Sold')}${chip('added', 'Stock in')}${chip('adjust', 'Adjusted')}</div>
@@ -173,13 +177,24 @@
     }
   };
 
-  const repaintList = () => { const D = compute(DAY), l = document.getElementById('dlList'); if (l) l.innerHTML = listHTML(D); };
-  const go = d => { DAY = d; lastSeen = Date.now(); C().render(); };
+  const lab = () => (TO && TO !== DAY) ? DAY + '_to_' + TO : DAY;
+  const repaintList = () => { const D = compute(DAY, TO), l = document.getElementById('dlList'); if (l) l.innerHTML = listHTML(D); };
+  const go = (d, to) => { DAY = d; TO = to || d; lastSeen = Date.now(); C().render(); };
+  const span = () => Math.round((new Date((TO || DAY) + 'T12:00:00') - new Date(DAY + 'T12:00:00')) / 864e5) + 1;
   E.inputs['dl-q'] = el => { Q = el.value; repaintList(); };
-  E.inputs['dl-date'] = el => { if (el.value && el.value <= today()) go(el.value); };
-  A['dl-prev'] = () => go(shift(DAY, -1));
-  A['dl-next'] = () => { if (DAY < today()) go(shift(DAY, 1)); };
+  E.inputs['dl-date'] = el => { if (el.value && el.value <= today()) go(el.value, (TO && TO >= el.value) ? TO : el.value); };
+  E.inputs['dl-to'] = el => { if (el.value && el.value <= today()) go(el.value < DAY ? el.value : DAY, el.value); };
+  A['dl-prev'] = () => { const n = span(); go(shift(DAY, -n), shift(DAY, -1)); };
+  A['dl-next'] = () => { const n = span(); if ((TO || DAY) >= today()) return; let f = shift(TO || DAY, 1), t = shift(f, n - 1); if (t > today()) t = today(); go(f, t); };
   A['dl-today'] = () => go(today());
+  A['dl-pre'] = t => {
+    const T0 = today(), d = new Date(T0 + 'T12:00:00'), k = x => key(x.toISOString()), p = t.dataset.p;
+    if (p === 'today') return go(T0);
+    if (p === 'yesterday') return go(shift(T0, -1));
+    if (p === 'week') { const w = new Date(d); w.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return go(k(w), T0); }
+    if (p === 'month') return go(T0.slice(0, 8) + '01', T0);
+    if (p === 'lastmonth') { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1, 12), b = new Date(d.getFullYear(), d.getMonth(), 0, 12); return go(k(a), k(b)); }
+  };
   A['dl-f'] = t => { FILT = t.dataset.f || 'all'; document.querySelectorAll('.dl-chip').forEach(b => b.classList.toggle('on', b.dataset.f === FILT)); repaintList(); };
 
   // ---- A4 printout of the day ----
@@ -196,35 +211,35 @@
 .pos{color:#0a7d4f}.neg{color:#c0262d}
 table{width:100%;border-collapse:collapse;border:1.5px solid ${col}}th{background:${col};color:#fff;padding:6px 4px;font-size:10.5px;text-align:center}td{border:1px solid #cfd5e0;padding:5px 4px;font-size:11.5px}td.n{text-align:left}td.q{text-align:center;width:54px}td.m{text-align:right;width:70px;white-space:nowrap}
 .ft{position:absolute;left:24px;right:24px;bottom:14px;font-size:10.5px;color:#666;display:flex;justify-content:space-between}`;
-    const head = (i) => `<div class="hd"><div><div class="n">${h(biz)}</div><div style="color:#555;font-size:11.5px">${h([s.phone, s.address, s.city].filter(Boolean).join(' · '))}</div></div><div><div class="t">DAILY STOCK LEDGER</div><div class="d">${h(nice(D.day))} · Page ${i + 1}/${pages.length}</div></div></div>`;
+    const head = (i) => `<div class="hd"><div><div class="n">${h(biz)}</div><div style="color:#555;font-size:11.5px">${h([s.phone, s.address, s.city].filter(Boolean).join(' · '))}</div></div><div><div class="t">DAILY STOCK LEDGER</div><div class="d">${h(D.label)} · Page ${i + 1}/${pages.length}</div></div></div>`;
     const summary = money ? `<div class="sm"><div><span>Sale</span><b>${cur()} ${mny(D.sale)}</b></div><div><span>Cost</span><b>${cur()} ${mny(D.cost)}</b></div><div><span>${D.gross < 0 ? 'Loss' : 'Profit'}</span><b class="${D.gross < 0 ? 'neg' : 'pos'}">${cur()} ${mny(D.gross)}</b></div>${D.discounts ? `<div><span>Discounts</span><b>${cur()} ${mny(D.discounts)}</b></div>` : ''}${D.expenses ? `<div><span>Expenses</span><b>${cur()} ${mny(D.expenses)}</b></div>` : ''}${(D.discounts || D.expenses) ? `<div><span>${D.afterExp < 0 ? 'Net loss' : 'Net profit'}</span><b class="${D.afterExp < 0 ? 'neg' : 'pos'}">${cur()} ${mny(D.afterExp)}</b></div>` : ''}</div>` : `<div class="sm"><div><span>Items moved</span><b>${D.items}</b></div><div><span>Qty sold</span><b>${q3(D.qtySold)}</b></div></div>`;
     const bodies = pages.map((pg, i) => `<div class="pg" ${i ? 'style="page-break-before:always"' : ''}>${head(i)}${i === 0 ? summary : ''}
       <table><thead><tr><th>#</th><th>Item</th><th>Opening</th><th>In</th><th>Out</th><th>Closing</th><th>Sold</th>${money ? '<th>Sale</th><th>Profit</th>' : ''}</tr></thead><tbody>
-      ${pg.map((r, j) => `<tr><td class="q">${i * ROWS + j + 1}</td><td class="n">${h(r.name)}</td><td class="q">${r.open != null ? q3(r.open) : ''}</td><td class="q">${r.inn ? q3(r.inn) : ''}</td><td class="q">${r.out ? q3(r.out) : ''}</td><td class="q"><b>${r.close != null ? q3(r.close) : ''}</b></td><td class="q">${r.net ? q3(r.net) : ''}</td>${money ? `<td class="m">${r.sale ? mny(r.sale) : ''}</td><td class="m ${r.profit < 0 ? 'neg' : 'pos'}">${r.sale || r.costNet ? (r.profit < 0 ? '−' : '') + mny(r.profit) : ''}</td>` : ''}</tr>`).join('')}</tbody></table>
+      ${pg.map((r, j) => `<tr><td class="q">${i * ROWS + j + 1}</td><td class="n">${E.reportKit && r.pid ? E.reportKit.thumbId(r.pid, 22) : ''}${h(r.name)}</td><td class="q">${r.open != null ? q3(r.open) : ''}</td><td class="q">${r.inn ? q3(r.inn) : ''}</td><td class="q">${r.out ? q3(r.out) : ''}</td><td class="q"><b>${r.close != null ? q3(r.close) : ''}</b></td><td class="q">${r.net ? q3(r.net) : ''}</td>${money ? `<td class="m">${r.sale ? mny(r.sale) : ''}</td><td class="m ${r.profit < 0 ? 'neg' : 'pos'}">${r.sale || r.costNet ? (r.profit < 0 ? '−' : '') + mny(r.profit) : ''}</td>` : ''}</tr>`).join('')}</tbody></table>
       <div class="ft"><span>${h(biz)} · Daily Stock Ledger</span><span>Printed ${h(new Date().toLocaleString('en-GB'))}</span></div></div>`);
-    return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily Stock Ledger ${h(D.day)}</title><style>${css}</style></head><body>${bodies.join('')}</body></html>`, W, H: H * pages.length };
+    return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily Stock Ledger ${h(D.label)}</title><style>${css}</style></head><body>${bodies.join('')}</body></html>`, W, H: H * pages.length };
   }
   A['dl-preview'] = () => {
-    const D = compute(DAY); if (!E.previewDoc) return;
+    const D = compute(DAY, TO); if (!E.previewDoc) return;
     E.previewDoc({
-      title: 'Daily Stock Ledger · ' + DAY,
-      build: () => printHTML(compute(DAY)),
-      print: () => { const b = printHTML(compute(DAY)); if (T() && T().printHTML) T().printHTML(b.html).catch(() => C().toast('Print failed')); },
-      share: async () => { if (E.slipTools) await E.slipTools.pdf(printHTML(compute(DAY)).html, 'DailyStockLedger-' + DAY); }
+      title: 'Daily Stock Ledger · ' + lab(),
+      build: () => printHTML(compute(DAY, TO)),
+      print: () => { const b = printHTML(compute(DAY, TO)); if (T() && T().printHTML) T().printHTML(b.html).catch(() => C().toast('Print failed')); },
+      share: async () => { if (E.slipTools) await E.slipTools.pdf(printHTML(compute(DAY, TO)).html, 'DailyStockLedger-' + lab()); }
     });
   };
   // the same list as on screen (current filter and search) as a report model: Preview / PDF / Excel
   function dayModel() {
-    const D = compute(DAY), money = canMoney(), list = filtered(D), K = E.reportKit;
+    const D = compute(DAY, TO), money = canMoney(), list = filtered(D), K = E.reportKit;
     const cols = [{ t: 'Item', k: 'txt' }, { t: 'Opening', k: 'qty' }, { t: 'In', k: 'qty', sum: 1 }, { t: 'Out', k: 'qty', sum: 1 }, { t: 'Closing', k: 'qty' }, { t: 'Sold', k: 'qty', sum: 1 }];
     if (money) cols.push({ t: 'Sale', k: 'money', sum: 1 }, { t: 'Profit', k: 'money', sum: 1 });
     const summary = [{ l: 'Items moved', v: String(list.length) }];
     if (money) summary.push({ l: 'Sale', v: cur() + ' ' + mny(D.sale) }, { l: D.gross < 0 ? 'Loss' : 'Profit', v: cur() + ' ' + mny(D.gross) });
-    return { title: 'Daily Stock Ledger', file: 'Daily-Stock-Ledger-' + DAY, subtitle: [nice(DAY)], filters: FILT !== 'all' || Q ? ['Filter: ' + FILT + (Q ? ' · ' + Q : '')] : [], summary, cols,
+    return { title: 'Daily Stock Ledger', file: 'Daily-Stock-Ledger-' + lab(), subtitle: [D.label], filters: FILT !== 'all' || Q ? ['Filter: ' + FILT + (Q ? ' · ' + Q : '')] : [], summary, cols,
       rows: list.map(r => [r.name, r.open != null ? r.open : '', r.inn || '', r.out || '', r.close != null ? r.close : '', r.net || ''].concat(money ? [r.sale || '', r.sale || r.costNet ? r.profit : ''] : [])),
       note: money && D.expenses ? 'Expenses of the day: ' + cur() + ' ' + mny(D.expenses) : '' };
   }
-  E.actions['dl-stmt'] = () => { if (E.stkStmtDay) E.stkStmtDay(DAY); };
+  E.actions['dl-stmt'] = () => { if (E.stkStmtDay) E.stkStmtDay(DAY, TO || DAY); };
   E.perms['dl-stmt'] = null;
   E.dailyLedger = { compute };
 })();

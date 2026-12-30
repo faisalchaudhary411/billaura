@@ -18,7 +18,7 @@
   A['stk-stmt-all'] = () => { S.pid = ''; S.item = ''; C().setView('stk-stmt'); };
   A['stk-stmt-item'] = t => { const p = C().products.find(x => x.id === t.dataset.id); S.pid = p ? p.id : ''; S.item = ''; C().setView('stk-stmt'); };
 
-  E.stkStmtDay = d => { S.pid = ''; S.item = ''; S.range = 'custom'; S.from = d; S.to = d; C().setView('stk-stmt'); };
+  E.stkStmtDay = (d, to) => { S.pid = ''; S.item = ''; S.range = 'custom'; S.from = d; S.to = to || d; C().setView('stk-stmt'); };
 
   const cats = () => [...new Set(C().products.map(p => p.category).filter(Boolean))].sort();
 
@@ -71,7 +71,7 @@
       summary: [{ l: 'Entries', v: String(sm.n) }, { l: 'Items', v: String(D.list.length) }, { l: 'Total In', v: String(r3(sm.inn)) }, { l: 'Total Out', v: String(r3(sm.out)) }],
       cols, note: withParty ? '' : 'Party names are not shown on shared copies.'
     };
-    if (byItem) m.groups = D.list.map(g => ({ title: g.p.name + (g.p.unit ? ' (' + g.p.unit + ')' : ''), sub: 'Opening ' + r3(g.rows[0].prev) + ' · Closing ' + r3(g.rows[g.rows.length - 1].bal) + (g.p.location ? ' · ' + g.p.location : ''), rows: g.rows.map(r => rowOf(r)) }));
+    if (byItem) m.groups = D.list.map(g => ({ pid: g.p.id, title: g.p.name + (g.p.unit ? ' (' + g.p.unit + ')' : ''), sub: 'Opening ' + r3(g.rows[0].prev) + ' · Closing ' + r3(g.rows[g.rows.length - 1].bal) + (g.p.location ? ' · ' + g.p.location : ''), rows: g.rows.map(r => rowOf(r)) }));
     else m.rows = D.list.reduce((a, g) => a.concat(g.rows.map(r => ({ r, n: g.p.name }))), []).sort((x, y) => new Date(x.r.date) - new Date(y.r.date)).map(x => rowOf(x.r, x.n));
     return m;
   }
@@ -94,7 +94,7 @@
       const D = build(), sm = sums(D.list), pr = C().products.find(p => p.id === S.pid);
       const chips = [['type', 'Entries', (TYPES.find(x => x[0] === S.type) || TYPES[0])[1]], ['item', 'Item', pr ? pr.name : (S.item || 'All Items')], ['cat', 'Category', S.cat || 'All'], ['party', 'Party', S.party || 'All'], ['loc', 'Location', S.loc || 'All']];
       const SHOW = 60, cards = D.list.slice(0, SHOW).map(g => `<div class="doc-card" style="padding:0;margin-bottom:10px;overflow:hidden">
-        <div class="ss-gh" data-action="stk-open" data-id="${h(g.p.id)}"><b>${h(g.p.name)}</b><span>Opening ${r3(g.rows[0].prev)} · Closing ${r3(g.rows[g.rows.length - 1].bal)}${g.p.unit ? ' ' + h(g.p.unit) : ''}</span></div>
+        <div class="ss-gh" data-action="stk-open" data-id="${h(g.p.id)}"><b>${K().thumbId ? K().thumbId(g.p.id, 26) : ''}${h(g.p.name)}</b><span>Opening ${r3(g.rows[0].prev)} · Closing ${r3(g.rows[g.rows.length - 1].bal)}${g.p.unit ? ' ' + h(g.p.unit) : ''}</span></div>
         ${g.rows.map(r => `<div class="ss-r"><div class="ss-top"><span>${h(K().dmy(r.date))}</span><span class="ss-k ${kindOf(r.note)}">${h(kindTxt[kindOf(r.note)])}</span></div>
           <div class="ss-num"><div><small>Prev</small>${r3(r.prev)}</div><div class="in"><small>In</small>${r.inn ? '+' + r3(r.inn) : '0'}</div><div class="out"><small>Out</small>${r.out ? '−' + r3(r.out) : '0'}</div><div><small>Balance</small><b>${r3(r.bal)}</b></div></div>
           ${(S.showParty === '1' && partyTxt(r)) || r.location || r.note ? `<div class="ss-meta">${h([S.showParty === '1' ? partyTxt(r) : '', r.location, r.note].filter(Boolean).join(' · '))}</div>` : ''}</div>`).join('')}</div>`).join('');

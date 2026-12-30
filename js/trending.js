@@ -104,7 +104,7 @@
     }
     const extra = menuExtra();
     return [
-      g('party', 'users', 'Parties', [['All Parties', 'data-action="tr-parties"'], ['+ Add party', 'data-action="add-customer"'], ['Import Parties', 'data-action="import-parties"']]),
+      g('party', 'users', 'Parties', [['All Parties', 'data-action="tr-parties"'], ['+ Add party', 'data-action="add-customer"'], ['Import Parties', 'data-action="import-parties"'], ['Import from Contacts', 'data-action="pty-contacts"']]),
       r('box', 'Items', 'data-action="tr-items"'),
       r('chart', 'Business Dashboard', 'data-view="dashboard"', can('reports')),
       r('report', 'Reports', 'data-view="reports"', can('reports')),

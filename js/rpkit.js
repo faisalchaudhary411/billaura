@@ -21,6 +21,12 @@
       default: return String(v);
     }
   };
+  // item pictures: shown next to item names in tables when the item has a photo and "Item picture" is on in print settings
+  const photoOn = () => C().settings.printItemImg !== false;
+  const thumbId = (pid, px) => { if (!pid || !photoOn() || !C().photoSrc) return ''; const u = C().photoSrc(pid); return u ? `<img src="${h(u)}" crossorigin="anonymous" alt="" style="float:left;width:${px}px;height:${px}px;object-fit:cover;border-radius:4px;margin:0 6px 0 0">` : ''; };
+  let _nm = null, _nmN = -1;
+  const thumbName = (v, px) => { if (!v || !photoOn()) return ''; const ps = C().products; if (!_nm || _nmN !== ps.length) { _nm = new Map(); ps.forEach(p => { const k = String(p.name || '').trim().toLowerCase(); if (k && !_nm.has(k)) _nm.set(k, p.id); }); _nmN = ps.length; } return thumbId(_nm.get(String(v).trim().toLowerCase()), px); };
+  const isItemCol = c => c && c.k === 'txt' && (c.img || /^item(\s*name)?$/i.test(c.t || ''));
   const allRows = m => m.groups ? m.groups.reduce((a, g) => a.concat(g.rows), []) : (m.rows || []);
 
   // ---------- A4 pages ----------
@@ -47,9 +53,9 @@ td.l{text-align:left}td.c{text-align:center}td.r{text-align:right}tr.g td{backgr
     const thead = `<thead><tr>${m.cols.map(c => `<th style="${c.w ? 'width:' + c.w + 'px' : ''}">${h(c.t)}</th>`).join('')}</tr></thead>`;
     const body = pages.map((pg, i) => {
       const trs = pg.map(l => {
-        if (l.t === 'g') return `<tr class="g"><td colspan="${m.cols.length}">${h(l.g.title)}${l.g.sub ? ` <span style="font-weight:500;color:#555">· ${h(l.g.sub)}</span>` : ''}</td></tr>`;
+        if (l.t === 'g') return `<tr class="g"><td colspan="${m.cols.length}">${thumbId(l.g.pid, 26)}${h(l.g.title)}${l.g.sub ? ` <span style="font-weight:500;color:#555">· ${h(l.g.sub)}</span>` : ''}</td></tr>`;
         if (l.t === 'f') return `<tr class="f"><td colspan="${m.cols.length}" class="r">${h(l.foot)}</td></tr>`;
-        return `<tr>${m.cols.map((c, j) => `<td class="${c.al || (c.k === 'txt' ? 'l' : 'r')}">${h(cell(l.r[j], c))}</td>`).join('')}</tr>`;
+        return `<tr>${m.cols.map((c, j) => `<td class="${c.al || (c.k === 'txt' ? 'l' : 'r')}">${isItemCol(c) ? thumbName(l.r[j], 22) : ''}${h(cell(l.r[j], c))}</td>`).join('')}</tr>`;
       }).join('');
       const tot = i === pages.length - 1 && totals ? `<tr class="t">${m.cols.map((c, j) => `<td class="${c.al || 'r'}">${j === 0 ? 'Total' : (totals[j] != null ? h(cell(totals[j], c)) : '')}</td>`).join('')}</tr>` : '';
       return `<div class="pg" ${i ? 'style="page-break-before:always"' : ''}>${head(i)}${i === 0 ? sum : ''}<table>${thead}<tbody>${trs}${tot}</tbody></table>${i === pages.length - 1 && m.note ? `<div class="nt">${h(m.note)}</div>` : ''}
@@ -114,6 +120,7 @@ td.l{text-align:left}td.c{text-align:center}td.r{text-align:right}tr.g td{backgr
   };
   const sheetOf = (title, items) => { document.getElementById('modalRoot').innerHTML = C().modalShell(title, `<div class="sheet-list">${items.map(x => `<div class="list-row" data-action="${x[0]}"><div class="list-row-left"><div class="list-row-icon">${x[2] || ''}</div><div class="list-row-label">${x[1]}</div></div></div>`).join('')}</div>`); };
   const kit = E.reportKit = {
+    thumbId, thumbName, isItemCol,
     use(fn) { CUR = fn; },
     model, pagesHTML, pdfBlob, xlsBlob, saveBlob, shareBlob, dmy,
     headBtns: () => '<button class="sr-ico sr-pdf" data-action="rk-pdf" aria-label="PDF options">Pdf</button><button class="sr-ico sr-xls" data-action="rk-xls" aria-label="Excel options">xls</button>',
@@ -127,11 +134,11 @@ td.l{text-align:left}td.c{text-align:center}td.r{text-align:right}tr.g td{backgr
   A['rk-pdf'] = () => sheetOf('PDF Options', [['rk-preview', 'Preview', IC.eye], ['rk-pdf-open', 'Open PDF', IC.doc], ['rk-pdf-print', 'Print PDF', IC.print], ['rk-pdf-share', 'Share PDF', IC.share], ['rk-pdf-save', 'Save PDF to Phone', IC.save]]);
   A['rk-xls'] = () => sheetOf('Excel Options', [['rk-preview', 'Preview', IC.eye], ['rk-xls-open', 'Open Excel', IC.doc], ['rk-xls-share', 'Share Excel', IC.share], ['rk-xls-save', 'Export to Excel', IC.save]]);
   A['rk-preview'] = () => { C().closeModal(); kit.preview(); };
-  A['rk-pdf-open'] = busy(async () => { const m = model(), b = await pdfBlob(m); if (window.Capacitor) return saveBlob(b, fname(m, 'pdf')); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, fname(m, 'pdf')); });
+  A['rk-pdf-open'] = busy(async () => { const m = model(), b = await pdfBlob(m); if (window.BillauraNative) return BillauraNative.openBlob(b, fname(m, 'pdf'), 'application/pdf'); if (window.Capacitor) return saveBlob(b, fname(m, 'pdf')); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, fname(m, 'pdf')); });
   A['rk-pdf-save'] = busy(async () => { const m = model(); saveBlob(await pdfBlob(m), fname(m, 'pdf')); });
   A['rk-pdf-share'] = busy(async () => { const m = model({ share: true }); shareBlob(await pdfBlob(m), fname(m, 'pdf'), 'application/pdf'); });
   A['rk-pdf-print'] = busy(async () => { T().printHTML(pagesHTML(model()).html); });
-  A['rk-xls-open'] = busy(async () => { const m = model(); saveBlob(await xlsBlob(m), fname(m, 'xlsx')); });
+  A['rk-xls-open'] = busy(async () => { const m = model(), b = await xlsBlob(m); if (window.BillauraNative) return BillauraNative.openBlob(b, fname(m, 'xlsx'), XT); saveBlob(b, fname(m, 'xlsx')); });
   A['rk-xls-save'] = busy(async () => { const m = model(); saveBlob(await xlsBlob(m), fname(m, 'xlsx')); });
   A['rk-xls-share'] = busy(async () => { const m = model({ share: true }); shareBlob(await xlsBlob(m), fname(m, 'xlsx'), XT); });
 

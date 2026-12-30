@@ -5724,6 +5724,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     editingId = c ? c.id : null;
     $('#modalRoot').innerHTML = modalShell(c ? 'Edit Party' : 'Add Party', `
       <form id="customerForm" autocomplete="off">
+        ${!c ? '<button type="button" class="btn btn-outline btn-block" style="margin-bottom:12px" data-action="pty-contacts">Import from contacts</button>' : ''}
         <div class="pf-tabs"><button type="button" class="pf-tab on" data-action="pf-tab" data-tab="gen">General Details</button><button type="button" class="pf-tab" data-action="pf-tab" data-tab="addr">Address</button></div>
         <div class="pf-pane" data-pane="gen">
         <div class="form-group"><label class="form-label">Party name *</label>
