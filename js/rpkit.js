@@ -134,7 +134,14 @@ td.l{text-align:left}td.c{text-align:center}td.r{text-align:right}tr.g td{backgr
   A['rk-pdf'] = () => sheetOf('PDF Options', [['rk-preview', 'Preview', IC.eye], ['rk-pdf-open', 'Open PDF', IC.doc], ['rk-pdf-print', 'Print PDF', IC.print], ['rk-pdf-share', 'Share PDF', IC.share], ['rk-pdf-save', 'Save PDF to Phone', IC.save]]);
   A['rk-xls'] = () => sheetOf('Excel Options', [['rk-preview', 'Preview', IC.eye], ['rk-xls-open', 'Open Excel', IC.doc], ['rk-xls-share', 'Share Excel', IC.share], ['rk-xls-save', 'Export to Excel', IC.save]]);
   A['rk-preview'] = () => { C().closeModal(); kit.preview(); };
-  A['rk-pdf-open'] = busy(async () => { const m = model(), b = await pdfBlob(m); if (window.BillauraNative) return BillauraNative.openBlob(b, fname(m, 'pdf'), 'application/pdf'); if (window.Capacitor) return saveBlob(b, fname(m, 'pdf')); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, fname(m, 'pdf')); });
+  A['rk-pdf-open'] = busy(async () => {
+    const m = model(), b = await pdfBlob(m), n = fname(m, 'pdf');
+    // In-app PDF.js viewer (Share on that screen). No third-party app required.
+    if (E.openPdfBlob) return E.openPdfBlob(b, n);
+    if (window.BillauraNative) return BillauraNative.openBlob(b, n, 'application/pdf');
+    if (window.Capacitor) return saveBlob(b, n);
+    const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) saveBlob(b, n);
+  });
   A['rk-pdf-save'] = busy(async () => { const m = model(); saveBlob(await pdfBlob(m), fname(m, 'pdf')); });
   A['rk-pdf-share'] = busy(async () => { const m = model({ share: true }); shareBlob(await pdfBlob(m), fname(m, 'pdf'), 'application/pdf'); });
   A['rk-pdf-print'] = busy(async () => { T().printHTML(pagesHTML(model()).html); });
