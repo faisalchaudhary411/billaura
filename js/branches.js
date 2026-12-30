@@ -51,8 +51,19 @@
   const prevAfter = E.afterRender;
   E.afterRender = function (view, el) {
     prevAfter && prevAfter(view, el);
-    if (!active() || !['home', 'pos', 'shift', 'products'].includes(view)) return;
-    const root = el.content.firstElementChild || el.content; const d = document.createElement('div'); d.className = 'br-bar'; d.innerHTML = chip(); root.insertBefore(d, root.firstChild);
+    if (!active()) return;
+    // Branch switcher on sale, purchase, stock and report screens so every bill/report is for the right branch
+    const showOn = [
+      'home', 'pos', 'shift', 'products', 'create-invoice', 'invoices', 'purchases', 'expenses',
+      'sale-report', 'profit-loss', 'trial-balance', 'stock-summary', 'low-stock', 'party-pl', 'item-pl',
+      'balance-sheet', 'payments-in', 'payments-out', 'daybook-detail', 'cash-in-hand', 'stk-list', 'stk-daily',
+      'stk-item', 'stk-sheet', 'bill-pnl', 'banks', 'customers', 'suppliers'
+    ];
+    if (!showOn.includes(view)) return;
+    const root = el.content.firstElementChild || el.content;
+    if (!root || root.querySelector('.br-bar')) return;
+    const d = document.createElement('div'); d.className = 'br-bar'; d.innerHTML = chip();
+    root.insertBefore(d, root.firstChild);
   };
   E.branchChips = () => active() ? `<div class="chip-row"><button class="cat-chip${E.DR.branch ? '' : ' active'}" data-action="dr-br" data-v="">All branches</button>${allBranches().map(b => `<button class="cat-chip${E.DR.branch === b.id ? ' active' : ''}" data-action="dr-br" data-v="${b.id}">${h(b.name)}</button>`).join('')}</div>` : '';
   A['dr-br'] = t => { E.DR.branch = t.dataset.v || null; H().redraw(); };

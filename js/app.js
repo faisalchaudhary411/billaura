@@ -358,6 +358,33 @@
     else if (n === 'purchases') purchases = list;
   }
   function ts(x) { const t = Date.parse(x); return isNaN(t) ? 0 : t; }
+  // Multi-company: each record belongs to one company (default 'main'). One cloud account holds them all under one shop.
+  function coOf(r) {
+    if (!r || typeof r !== 'object') return 'main';
+    if (r.companyId) return r.companyId;
+    if (r.meta && r.meta.companyId) return r.meta.companyId;
+    return 'main';
+  }
+  function storageKeyForCo(coId, baseKey) {
+    return (!coId || coId === 'main') ? baseKey : (baseKey + '__' + coId);
+  }
+  function stampCompanyId(r) {
+    if (!r || typeof r !== 'object') return r;
+    r.companyId = activeCoId();
+    return r;
+  }
+  // Persist a collection into another company's local store (without switching the active company)
+  function writeCoCollection(coId, name, list) {
+    if (!coId || coId === activeCoId()) return;
+    const keyMap = {
+      products: STORAGE.products, customers: STORAGE.customers, suppliers: STORAGE.suppliers,
+      invoices: STORAGE.invoices, expenses: STORAGE.expenses, stockMovements: STORAGE.stockMovements,
+      purchases: STORAGE.purchases
+    };
+    const base = keyMap[name];
+    if (!base) return;
+    try { save(storageKeyForCo(coId, base), list); } catch (e) {}
+  }
 
   // Backups / old data may be missing fields - never let that crash a screen
   function normalizeData() {
@@ -454,6 +481,7 @@
       const cur = new Map();
       getList(n).forEach(r => {
         if (!r.id) r.id = uid();
+        stampCompanyId(r); // keep cloud rows tagged to this company under one account
         const k = snapKey(r);
         if (old.get(r.id) !== k || !r.updatedAt) r.updatedAt = now;
         cur.set(r.id, k);
@@ -561,15 +589,18 @@
     save(sk(STORAGE.bankTxns), bankTxns);
     save(sk(STORAGE.otherIncome), otherIncome);
     save(sk(STORAGE.loans), loans);
-    save(sk(STORAGE.settings), settings);
-    save(sk(STORAGE.counter), invoiceCounter);
-    save(sk(STORAGE.tombs), tombs);
     try {
       const reg = coList();
       const aid = activeCoId();
       const cur = reg.find(c => c.id === aid);
       if (cur && settings.businessName) { cur.name = settings.businessName; save(CO_REG, reg); }
+      // Keep registry on the main cloud profile so all companies are known under one account
+      settings.companyRegistry = reg;
+      settings.activeCompanyId = aid;
     } catch (e) {}
+    save(sk(STORAGE.settings), settings);
+    save(sk(STORAGE.counter), invoiceCounter);
+    save(sk(STORAGE.tombs), tombs);
   }
 
   function applyBackupData(data) {
@@ -2411,7 +2442,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       const inv = {
         id: uid(), number: invNumber, docType: isRet ? 'return' : (isEst ? 'estimate' : 'sale'),
         customerId: customerId || null, customerName, customerPhone,
-        items, total: c.total, paymentStatus, paidAmount, meta, date: dateIso
+        items, total: c.total, paymentStatus, paidAmount, meta, date: dateIso,
+        companyId: activeCoId()
       };
       if (settings.enableUpdateSalePrice && !isRet && !isEst) items.forEach(it => { const pr = products.find(x => x.id === it.productId); if (pr && Number(it.price) > 0 && pr.price !== it.price) { pr.price = it.price; pr.updatedAt = new Date().toISOString(); } });
       invoices.unshift(inv);
@@ -6280,8 +6312,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         <div class="text-sm text-secondary" style="margin-top:6px">${isOn && lastWk != null ? 'Sales in last week: ' + lastWk : (isOn ? 'Current company' : 'Tap to open')}</div></div></div>
         <div class="tags"><span class="co-tag">${c.id === 'main' ? 'Original' : 'Company'}</span>${isOn ? '<span class="co-tag on">Active</span>' : ''}</div></div>`;
     }).join('');
-    return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b>' : 'Companies on this device'}</div>
+    return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b> · one cloud account, separate books per company' : 'Companies on this device — each has its own items, sales and parties'}</div>
       ${list}
+      <p class="text-sm text-secondary" style="padding:0 16px 8px">Each company is a full separate business (own stock, invoices, parties). Cloud sync keeps every company under this same account without mixing data.</p>
       <div class="bottom-btns"><button class="btn btn-outline" data-action="import-data">Restore backup</button><button class="btn btn-primary" data-action="add-company">${ico('plus')} Add Company</button></div>`;
   }
 
@@ -7816,13 +7849,41 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Merge one collection with what the cloud has. Pure + synchronous, so nothing the
   // user does can slip in between "read local" and "write local".
   function mergeCollection(name, remote) {
+    const aid = activeCoId();
     const local = getList(name);
     const myTombs = tombs[name] || {};
-    const rMap = new Map(remote.live.map(r => [r.id, r]));
+    // Split cloud rows by company so other companies stay separate under the same account
+    const otherByCo = {};
+    const liveMine = [];
+    (remote.live || []).forEach(r => {
+      const cid = coOf(r);
+      if (cid === aid) liveMine.push(r);
+      else {
+        (otherByCo[cid] = otherByCo[cid] || []).push(r);
+      }
+    });
+    const baseKey = {
+      products: STORAGE.products, customers: STORAGE.customers, suppliers: STORAGE.suppliers,
+      invoices: STORAGE.invoices, expenses: STORAGE.expenses, stockMovements: STORAGE.stockMovements,
+      purchases: STORAGE.purchases
+    }[name];
+    Object.keys(otherByCo).forEach(cid => {
+      // Keep the other company's cloud copy on this device without mixing into the active books
+      const existing = baseKey ? load(storageKeyForCo(cid, baseKey), []) : [];
+      const map = new Map((Array.isArray(existing) ? existing : []).map(x => [x.id, x]));
+      otherByCo[cid].forEach(r => {
+        const prev = map.get(r.id);
+        if (!prev || ts(r.updatedAt) >= ts(prev.updatedAt)) map.set(r.id, r);
+      });
+      writeCoCollection(cid, name, [...map.values()]);
+    });
+
+    const rMap = new Map(liveMine.map(r => [r.id, r]));
     const seen = new Set();
     const out = [];
     const push = [];
     local.forEach(l => {
+      stampCompanyId(l);
       seen.add(l.id);
       const rt = remote.tombs[l.id];
       if (rt) {
@@ -7835,13 +7896,17 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (ts(l.updatedAt) > ts(r.updatedAt)) { out.push(l); push.push(l); }
       else {
         const m = Object.assign({}, l, r);             // cloud copy is newer (or same)
+        m.companyId = aid;
         // the cloud stores whole-number stock: keep our decimal (49.5) when the cloud only has it rounded (50)
         if (name === 'products' && Math.round(Number(l.stock) || 0) === Number(r.stock) && Number(l.stock) !== Number(r.stock)) m.stock = l.stock;
         out.push(m);
       }
     });
-    remote.live.forEach(r => {
-      if (!seen.has(r.id) && !myTombs[r.id]) out.push(r);   // new from another device
+    liveMine.forEach(r => {
+      if (!seen.has(r.id) && !myTombs[r.id]) {
+        r.companyId = aid;
+        out.push(r);   // new from another device (same company)
+      }
     });
     return { list: out, push };
   }
