@@ -3825,6 +3825,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   }
   function homeAlerts() {
     let h = '';
+    try { h += planBannerHTML() || ''; } catch (e) {}
     const today = localDay();
     const low = lowStockItems();
     try { if (window.BillauraExt && BillauraExt.homeAlerts) h += BillauraExt.homeAlerts(); } catch (e) {}
@@ -7379,6 +7380,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         break;
       }
       case 'open-settings': openSettingsModal(); break;
+      case 'dismiss-update':
+        try { if (updateNotice) sessionStorage.setItem('ba_upd_hide_' + updateNotice.id, '1'); } catch (e) {}
+        render(); break;
       case 'close-modal': closeModal(); break;
       case 'toggle-select': {
         const wrap = t.closest('.custom-select');
@@ -8706,9 +8710,19 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; }
     return false;
   }
+  function isApkChannel() {
+    if (window.BILLAURA_CHANNEL === 'apk') return true;
+    try {
+      if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) {
+        const p = (Capacitor.getPlatform && Capacitor.getPlatform()) || '';
+        if (p === 'android') return true;
+      }
+    } catch (e) {}
+    return false;
+  }
   async function checkAppUpdate() {
     // Android app (APK) cannot update itself silently: tell the user when a newer release exists
-    if (window.BILLAURA_CHANNEL !== 'apk' || !navigator.onLine) return;
+    if (!isApkChannel() || !navigator.onLine) return;
     try {
       const r = await fetch('https://api.github.com/repos/faisalchaudhary411/billaura/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
       if (!r.ok) return;
@@ -8717,6 +8731,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (tag && semverGt(tag, window.BILLAURA_VERSION || '0')) {
         updateNotice = { id: 'upd-' + tag, kind: 'update', title: 'Billaura ' + tag.replace(/^v/, '') + ' is available', body: 'A new version of the Android app is ready. Download it and install over the current one - your data stays safe.', cta_label: 'Download update', cta_url: APK_URL, created_at: rel.published_at || new Date().toISOString(), priority: 1 };
         updateBell(); popupSoon();
+        try { if (currentView === 'home') render(); } catch (e) {}
       }
     } catch (e) {}
   }
@@ -8776,7 +8791,15 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       return `<div class="plan-banner" style="background:#FFF3CD;border-color:#F5B301;color:#7A5200"><strong>Licence:</strong> ${escapeHtml(msg)} <button type="button" class="linkish" data-action="recheck-license">Check again</button></div>`;
     } catch (e) { return ''; }
   }
+  function updateBannerHTML() {
+    if (!updateNotice || !isApkChannel()) return '';
+    try { if (sessionStorage.getItem('ba_upd_hide_' + updateNotice.id)) return ''; } catch (e) {}
+    const t = escapeHtml(updateNotice.title || 'Update available');
+    const url = escapeHtml(updateNotice.cta_url || APK_URL);
+    return `<div class="plan-banner" style="background:linear-gradient(135deg,#EEF2FF,#E0E7FF);border-color:#6366F1;color:#312E81" id="updBanner"><strong>${t}</strong> · <a href="${url}" target="_blank" rel="noopener" style="color:#3730A3;font-weight:700">Download update</a> <button type="button" class="linkish" data-action="dismiss-update" style="margin-left:8px">Dismiss</button></div>`;
+  }
   function planBannerHTML() {
+    const upd = updateBannerHTML(); if (upd) return upd;
     const lic = licenseBannerHTML(); if (lic) return lic;
     const { key, limits, cache } = HisablyFreemium.effectivePlan();
     if (key === 'pro' || key === 'basic' || key === 'trial') {
@@ -9088,7 +9111,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Init
   // ---------- Bridge for js/counter.js (counter pack: POS v2, shifts, returns, PO, counts, expiry, backups) ----------
   window.BillauraCore = {
-    versionText, enforceLimit, customerBalance, supplierBalance, openSigned, openRemain, settleOpening, customerLedger, statementText, reminderText, statementPDF, sendWhatsApp, waNumber, openStatement, openReceiveModal, openCustomerModal, ensureLatestTag, checkAppUpdate, updateInfo: () => updateNotice,
+    versionText, enforceLimit, customerBalance, supplierBalance, openSigned, openRemain, settleOpening, customerLedger, statementText, reminderText, statementPDF, sendWhatsApp, waNumber, openStatement, openReceiveModal, openCustomerModal, ensureLatestTag, checkAppUpdate, planBannerHTML, updateInfo: () => updateNotice,
     get products() { return products; }, get customers() { return customers; }, get suppliers() { return suppliers; },
     get invoices() { return invoices; }, get purchases() { return purchases; }, get expenses() { return expenses; },
     get stockMovements() { return stockMovements; }, get settings() { return settings; }, get view() { return currentView; },

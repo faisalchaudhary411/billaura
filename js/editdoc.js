@@ -34,12 +34,13 @@
     };
     C().closeModal();
     try {
-      /* Drop any stale edit-doc entries so Back does not land on an empty edit screen */
       const vs = C().viewStack;
       if (Array.isArray(vs)) {
-        for (let i = vs.length - 1; i >= 0; i--) if (vs[i] === 'edit-doc' || vs[i] === 'vy-prev') vs.splice(i, 1);
+        for (let i = vs.length - 1; i >= 0; i--) if (vs[i] === 'edit-doc' || vs[i] === 'vy-prev' || vs[i] === 'txn-view') vs.splice(i, 1);
       }
     } catch (e) {}
+    /* Remember return target so Back never lands on a dead Document page */
+    window._edReturn = { kind: ED.kind, id: ED.id };
     C().setView('edit-doc');
   };
   E.perms['edit-doc'] = null; E.perms['ed-add'] = null; E.perms['ed-del'] = null; E.perms['ed-save'] = null; E.perms['ed-seg'] = null; E.perms['ed-pick'] = null; E.perms['ed-scan'] = null; E.perms['ed-cancel'] = null;
@@ -147,8 +148,10 @@
         b.dataset.edBack = '1';
         const go = () => {
           try { delete b.dataset.edBack; } catch (e) {}
-          const k = ED && ED.kind; ED = null; try { window._vyCtx = null; } catch (e) {}
-          try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev'); } catch (e) {}
+          const ret = window._edReturn || {}; const k = (ED && ED.kind) || ret.kind; const id = (ED && ED.id) || ret.id;
+          ED = null; try { window._vyCtx = null; window._edReturn = null; } catch (e) {}
+          try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev' && v !== 'txn-view'); } catch (e) {}
+          /* Prefer the list; avoid reopening a txn-view that already lost its document pointer */
           C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true });
         };
         /* Prefer a clean exit over walking a polluted history stack (parties → empty edit) */

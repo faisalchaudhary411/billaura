@@ -61,7 +61,20 @@
   }
 
   E.views['txn-view'] = { title: 'Document', perm: null, html() {
-    const d = doc(); if (!d) return '<div class="art-empty" style="padding:30px">Document not found.</div>';
+    const d = doc();
+    if (!d) {
+      setTimeout(() => {
+        try {
+          const c = C();
+          if (c && c.view === 'txn-view') {
+            TV = null;
+            try { if (Array.isArray(c.viewStack)) c.viewStack = c.viewStack.filter(v => v !== 'txn-view' && v !== 'edit-doc'); } catch (e) {}
+            c.setView('invoices', { replace: true });
+          }
+        } catch (e) {}
+      }, 0);
+      return '<div class="art-empty" style="padding:30px">Closing…</div>';
+    }
     const need = TV.kind === 'pur' ? 'purchases' : (d.docType === 'return' ? 'returns' : 'sales');
     if (!C().can(need) && !C().can('reports')) return '<div class="art-empty" style="padding:30px">You do not have permission to view this.</div>';
     return body(d);

@@ -219,34 +219,38 @@ table th{border:1px solid #222;background:#f1f1f1;color:#111}table td{border:1px
         const wave = `<svg viewBox="0 0 800 120" preserveAspectRatio="none" style="position:absolute;left:0;bottom:-1px;width:100%;height:46px"><path d="M0 70 C140 10 280 120 430 70 C560 28 680 40 800 8 L800 120 L0 120Z" fill="#fff"/><path d="M0 92 C160 40 300 128 450 86 C580 52 700 62 800 38" fill="none" stroke="${accent}" stroke-width="6" opacity=".9"/></svg>`;
         const contactW = [phoneTxt, emailTxt, addrTxt].filter(Boolean).map(x => `<div>${x}</div>`).join('');
         const hasFtr = !!(s.ftrBanner || s.bankAccount || s.bankName || s.walletNumbers || s.website || s.youtube || s.facebook || s.whatsapp);
-        /* Generous header like original shop banners; footer budget scales with paper */
-        const hdrH = Math.max(120, Math.min(Math.round(H * 0.22), 240));
-        const ftrH = hasFtr ? Math.max(110, Math.min(Math.round(H * 0.13), 160)) : 48;
-        const ftrPad = hasFtr ? ftrH + 24 : 56;
+        /* Banner ~18% of page — full-width cover, still one-page friendly for short bills */
+        const hdrH = Math.max(110, Math.min(Math.round(H * 0.18), 200));
+        const ftrH = hasFtr ? Math.max(100, Math.min(Math.round(H * 0.12), 150)) : 40;
+        /* Reserve space for fixed footer only (signature sits above content end, not in extra blank page) */
+        const ftrPad = hasFtr ? ftrH + 16 : 40;
         const hdrImg = s.hdrBanner
           ? `<img class="pbn" src="${esc(s.hdrBanner)}" alt="">`
           : `<div class="pgen">${logo ? `<span class="pl">${logo}</span>` : ''}<div class="pgc">${contactW}</div>${wave}</div>`;
         tcss = `body{padding:0 0 ${ftrPad}px;overflow:visible;position:relative}
 .pbn{display:block;width:100%;height:${hdrH}px;max-height:${hdrH}px;object-fit:cover;object-position:center center}
-.pgen{position:relative;height:${Math.max(96, Math.round(hdrH * 0.85))}px;min-height:96px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 40px;overflow:hidden}
-.pgen .logo{width:60px;height:60px;background:#fff;padding:4px;border-radius:10px}.pgc{text-align:right;font-size:${fs - 1.5}px;line-height:1.45;color:rgba(255,255,255,.92);max-width:56%;position:relative;z-index:1}
-.pl{position:relative;z-index:1}.in{padding:0 40px}.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:14px 0 10px}.ph .bn{font-size:${fs + 7}px;text-transform:uppercase;letter-spacing:.02em}
-.pt{text-align:right}.pt .ti2{font-size:${fs + 14}px;font-weight:500;color:${accent};line-height:1.1}.pill{display:inline-block;margin-top:6px;color:#fff;padding:3px 14px;border-radius:999px;font-weight:700;font-size:${fs - 2}px;letter-spacing:.05em}
-.prule{border:0;height:2.5px;background:${accent};margin:0 0 14px;border-radius:2px}.two{display:flex;justify-content:space-between;gap:16px;margin-bottom:14px}.two>div{border-radius:14px;padding:11px 16px;background:${soft(accent, .09)}}.two>div:first-child{flex:1.25}.two>div:last-child{flex:1}
-table{border-collapse:separate;border-spacing:0}th{background:${soft(accent, .14)};color:${accent};font-weight:700}th:first-child{border-radius:999px 0 0 999px;padding-left:16px}th:last-child{border-radius:0 999px 999px 0;padding-right:16px}td{border-bottom:1px solid #e6eaf2}
+.pgen{position:relative;height:${Math.max(90, Math.round(hdrH * 0.9))}px;min-height:90px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 36px;overflow:hidden}
+.pgen .logo{width:56px;height:56px;background:#fff;padding:4px;border-radius:10px}.pgc{text-align:right;font-size:${fs - 1.5}px;line-height:1.4;color:rgba(255,255,255,.92);max-width:56%;position:relative;z-index:1}
+.pl{position:relative;z-index:1}.in{padding:0 36px}.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:10px 0 8px}.ph .bn{font-size:${fs + 6}px;text-transform:uppercase;letter-spacing:.02em}
+.pt{text-align:right}.pt .ti2{font-size:${fs + 12}px;font-weight:500;color:${accent};line-height:1.1}.pill{display:inline-block;margin-top:4px;color:#fff;padding:2px 12px;border-radius:999px;font-weight:700;font-size:${fs - 2}px;letter-spacing:.05em}
+.prule{border:0;height:2.5px;background:${accent};margin:0 0 12px;border-radius:2px}.two{display:flex;justify-content:space-between;gap:14px;margin-bottom:12px}.two>div{border-radius:12px;padding:10px 14px;background:${soft(accent, .09)}}.two>div:first-child{flex:1.25}.two>div:last-child{flex:1}
+table{border-collapse:separate;border-spacing:0;margin:0}th{background:${soft(accent, .14)};color:${accent};font-weight:700;padding:8px 10px}th:first-child{border-radius:999px 0 0 999px;padding-left:14px}th:last-child{border-radius:0 999px 999px 0;padding-right:14px}td{border-bottom:1px solid #e6eaf2;padding:8px 10px}
 .ti{border-radius:6px}.sumrow td:first-child{border-radius:999px 0 0 999px}.sumrow td:last-child{border-radius:0 999px 999px 0}
-.grand{background:${accent};color:#fff;border-radius:14px;padding:10px 16px}.bottom{margin-top:16px;break-inside:avoid}.rb{margin-top:18px;break-inside:avoid}.sgl{border-top:1px solid #9aa3b5}
-.tail{break-inside:avoid;page-break-inside:avoid}
-.pft{position:absolute;left:0;right:0;bottom:0;z-index:20;padding:6px 28px 12px;background:#fff;box-sizing:border-box;pointer-events:none}
-.pbank{display:flex;gap:12px;align-items:center;border:1.5px solid ${soft(accent, .35)};border-radius:14px;padding:8px 14px;background:${soft(accent, .05)};font-size:${fs - 2}px;line-height:1.4}.pbank .bt2{font-weight:800;color:${accent};white-space:nowrap}.pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:2px 18px}.pbank b{color:#141a2b}
-.psoc{margin-top:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;background:#141a2b;color:#fff;border-radius:999px;padding:7px 16px;font-size:${fs - 2.5}px}.psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:4px}
-.pfb{display:block;width:100%;height:auto;max-height:${ftrH}px;object-fit:contain;object-position:center bottom;border-radius:10px}
+.grand{background:${accent};color:#fff;border-radius:12px;padding:8px 14px}.bottom{margin-top:12px;break-inside:avoid}.rb{margin-top:14px;break-inside:avoid}.sgl{border-top:1px solid #9aa3b5}
+.tail{margin-top:10px;break-inside:avoid;page-break-inside:avoid}
+.gen{position:static !important;text-align:center;color:#8a93a6;font-size:${fs - 3}px;letter-spacing:.04em;margin-top:8px;bottom:auto !important}.gen b{color:${accent}}
+.pg{position:static !important;text-align:center;color:#a0a8b8;font-size:${fs - 3}px;margin-top:2px;bottom:auto !important}
+.pft{position:absolute;left:0;right:0;bottom:0;z-index:20;padding:4px 24px 10px;background:#fff;box-sizing:border-box;pointer-events:none}
+.pbank{display:flex;gap:10px;align-items:center;border:1.5px solid ${soft(accent, .35)};border-radius:12px;padding:7px 12px;background:${soft(accent, .05)};font-size:${fs - 2}px;line-height:1.35}.pbank .bt2{font-weight:800;color:${accent};white-space:nowrap}.pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:2px 14px}.pbank b{color:#141a2b}
+.psoc{margin-top:5px;display:flex;flex-wrap:wrap;justify-content:center;gap:3px 14px;background:#141a2b;color:#fff;border-radius:999px;padding:6px 14px;font-size:${fs - 2.5}px}.psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:4px}
+.pfb{display:block;width:100%;height:auto;max-height:${ftrH}px;object-fit:contain;object-position:center bottom;border-radius:8px}
 @media print{
   body{padding-bottom:${ftrPad}px !important;position:relative}
   .pft{position:fixed !important;left:0;right:0;bottom:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .pbn,.pgen{height:${hdrH}px;max-height:${hdrH}px;page-break-inside:avoid;break-inside:avoid}
+  .pbn,.pgen{height:${hdrH}px;max-height:${hdrH}px;page-break-after:avoid;break-after:avoid}
   thead{display:table-header-group}
   tr,img,.tail,.bottom,.rb{page-break-inside:avoid;break-inside:avoid}
+  .gen,.pg{position:static !important}
 }`;
         const bankBits = [s.bankName ? `<span><b>Bank:</b> ${esc(s.bankName)}</span>` : '', s.bankTitle ? `<span><b>Title:</b> ${esc(s.bankTitle)}</span>` : '', s.bankAccount ? `<span><b>Account:</b> ${esc(s.bankAccount)}</span>` : '', s.walletNumbers ? `<span>${esc(s.walletNumbers)}</span>` : ''].filter(Boolean).join('');
         const socBits = [s.website ? `<span><b>Web</b>${esc(s.website)}</span>` : '', s.youtube ? `<span><b>YouTube</b>${esc(s.youtube)}</span>` : '', s.facebook ? `<span><b>Facebook</b>${esc(s.facebook)}</span>` : '', s.whatsapp ? `<span><b>WhatsApp</b>${esc(s.whatsapp)}</span>` : ''].filter(Boolean).join('');
@@ -355,9 +359,9 @@ th{background:${soft(accent, .12)};color:${accent};border-radius:0}th:first-chil
     const bodyHTML = `${orig}${head}
 <table><thead>${thead}</thead><tbody>${tbody}</tbody><tfoot>${qtyRow}</tfoot></table>
 <div class="bottom"><div class="bl">${words}${desc}${terms}${qr}</div>${showPrices ? totalsHTML : ''}</div>
-<div class="tail">${recv}${sig}</div>${close}
+<div class="tail">${recv}${sig}
 ${ctx.brand !== false ? '<div class="gen">Generated with <b>Billaura</b></div>' : ''}
-${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>` : ''}`;
+${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>` : ''}</div>${close}`;
     return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)} ${esc(inv.number)}</title><style>${css}${tcss}</style></head><body>${bodyHTML}</body></html>`, W, H, land };
   }
 
