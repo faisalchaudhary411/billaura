@@ -275,15 +275,16 @@
   A['tr-co-save'] = () => { const v = (document.getElementById('trCoName') || {}).value || ''; if (!v.trim()) { C().toast('Enter a name'); return; } C().settings.businessName = v.trim(); C().persist(); C().closeModal(); C().toast('Renamed'); C().render(); };
   A['tr-co-details'] = () => { const c = C(), last = c.invoices.slice().sort((a, z) => new Date(z.date) - new Date(a.date))[0], wk = c.invoices.filter(i => Date.now() - new Date(i.date) < 7 * 864e5 && c.docSign(i) > 0).length; E.helpers.modal('View All Details', `<div class="modal-body tr-det"><p><span>Company</span> <b>${h(c.settings.businessName || '')}</b></p><p><span>Sales in last week</span> <b>${wk}</b></p><p><span>Last transaction date</span> <b>${last ? h(new Date(last.date).toLocaleDateString('en-GB')) : '—'}</b></p><p><span>Company type</span> <b>Original Company</b></p></div>`); };
   ['tr-co-f', 'tr-co-more', 'tr-co-rename', 'tr-co-save', 'tr-co-details'].forEach(k => { E.perms[k] = 'settings'; });
-  E.inputs['tr-co-q'] = el => { const q = el.value.trim().toLowerCase(), n = (C().settings.businessName || '').toLowerCase(); document.querySelectorAll('.tr-co-list .co-card').forEach(x => { x.style.display = !q || n.includes(q) ? '' : 'none'; }); };
+  E.inputs['tr-co-q'] = el => { const q = el.value.trim().toLowerCase(); document.querySelectorAll('.tr-co-list .co-card').forEach(x => { x.style.display = !q || x.innerText.toLowerCase().includes(q) ? '' : 'none'; }); };
   function decorateCompanies(el) {
     const box = el.content; if (!box || box.querySelector('.tr-co-tools')) return;
-    const card = box.querySelector('.co-card'); if (!card) return;
-    const more = document.createElement('button'); more.className = 'tr-co-dots'; more.dataset.action = 'tr-co-more'; more.setAttribute('aria-label', 'More'); more.innerHTML = ST.dots; card.querySelector('.tags').appendChild(more);
+    const cards = [...box.querySelectorAll('.co-card')]; if (!cards.length) return;
+    const card = cards[0], act = cards.find(c => c.querySelector('.co-tag.on')) || card;   // the ⋯ menu acts on the open company
+    const more = document.createElement('button'); more.className = 'tr-co-dots'; more.dataset.action = 'tr-co-more'; more.setAttribute('aria-label', 'More'); more.innerHTML = ST.dots; act.querySelector('.tags').appendChild(more);
     const tools = document.createElement('div'); tools.className = 'tr-co-tools';
     tools.innerHTML = `<div class="tr-search" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><input data-in="tr-co-q" placeholder="Search Companies" autocomplete="off"></div>
       <div class="tr-co-pills">${[['all', 'All'], ['mine', 'My Companies'], ['shared', 'Shared Companies']].map(x => `<button class="${COF === x[0] ? 'on' : ''}" data-action="tr-co-f" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
-    card.parentNode.insertBefore(tools, card); const wrap = document.createElement('div'); wrap.className = 'tr-co-list'; card.parentNode.insertBefore(wrap, card); wrap.appendChild(card);
+    card.parentNode.insertBefore(tools, card); const wrap = document.createElement('div'); wrap.className = 'tr-co-list'; card.parentNode.insertBefore(wrap, card); cards.forEach(c => wrap.appendChild(c));
     if (COF === 'shared') { wrap.innerHTML = '<div class="art-empty"><div>No shared companies.</div></div>'; }
   }
 

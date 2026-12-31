@@ -76,11 +76,21 @@
 
   // Multi-company: 'main' keeps the original storage keys (backward compatible).
   // Extra companies store data under key + '__' + companyId.
+  // The company this page was opened with. It never changes while the page is open: switching writes the
+  // pointer for the NEXT start and reloads, so a save or sync that is still running can never write one
+  // company's data into another company's storage.
+  let _pageCo = null;
   function activeCoId() {
-    try {
-      const v = load(CO_ACTIVE, 'main');
-      return v || 'main';
-    } catch (e) { return 'main'; }
+    if (_pageCo === null) {
+      let id = 'main';
+      try {
+        id = load(CO_ACTIVE, 'main') || 'main';
+        const reg = load(CO_REG, null);
+        if (id !== 'main' && !(Array.isArray(reg) && reg.some(c => c && c.id === id))) id = 'main';
+      } catch (e) { id = 'main'; }
+      _pageCo = id;
+    }
+    return _pageCo;
   }
   function sk(key) {
     const id = activeCoId();
@@ -373,6 +383,53 @@
     r.companyId = activeCoId();
     return r;
   }
+  // One cloud account = one shared 'shops.settings' object. The ORIGINAL company keeps the top-level
+  // keys (so old installs still work); every other company lives under coSettings[companyId]. A company
+  // must never overwrite another company's profile (name, logo, tax id ...) when it syncs.
+  function coStripSettings(sObj) {
+    const o = Object.assign({}, sObj || {});
+    delete o.coSettings; delete o.coRegistry; delete o.companyRegistry; delete o.activeCompanyId;
+    return o;
+  }
+  function coSettingsFromCloud(remoteS) {
+    const rs = (remoteS && typeof remoteS === 'object') ? remoteS : {};
+    const aid = activeCoId();
+    if (aid === 'main') return coStripSettings(rs);
+    const mine = rs.coSettings && rs.coSettings[aid];
+    return (mine && typeof mine === 'object') ? mine : {};
+  }
+  function coRegistryMerged(remoteReg) {
+    const out = new Map();
+    (Array.isArray(remoteReg) ? remoteReg : []).forEach(c => { if (c && c.id) out.set(c.id, { id: c.id, name: String(c.name || 'Company'), created: c.created || '' }); });
+    coList().forEach(c => out.set(c.id, { id: c.id, name: c.name, created: c.created || (out.get(c.id) || {}).created || '' }));
+    return [...out.values()];
+  }
+  function coRegistryDiffers(remoteReg) {
+    const rr = new Map((Array.isArray(remoteReg) ? remoteReg : []).filter(c => c && c.id).map(c => [c.id, c]));
+    const aid = activeCoId();
+    return coList().some(c => !rr.has(c.id) || (c.id === aid && rr.get(c.id).name !== c.name));
+  }
+  // Companies created on another phone show up here (tap one to open its books)
+  function coAdoptRegistry(remoteReg) {
+    if (!Array.isArray(remoteReg)) return;
+    const reg = coList(), have = new Set(reg.map(c => c.id)), aid = activeCoId();
+    let ch = false;
+    remoteReg.forEach(c => {
+      if (!c || !c.id || have.has(c.id) || reg.length >= 10) return;
+      reg.push({ id: c.id, name: String(c.name || 'Company'), created: c.created || '' }); have.add(c.id); ch = true;
+    });
+    reg.forEach(c => { const r = remoteReg.find(x => x && x.id === c.id); if (r && c.id !== aid && r.name && r.name !== c.name) { c.name = String(r.name); ch = true; } });
+    if (ch) save(CO_REG, reg);
+  }
+  // What to store in shops.settings for the ACTIVE company without touching the others
+  function coSettingsForCloud(remoteS) {
+    const rs = (remoteS && typeof remoteS === 'object') ? remoteS : {};
+    const aid = activeCoId(), reg = coRegistryMerged(rs.coRegistry);
+    const cs = Object.assign({}, rs.coSettings || {});
+    if (aid === 'main') return Object.assign(coStripSettings(settings), { coSettings: cs, coRegistry: reg });
+    cs[aid] = coStripSettings(settings);
+    return Object.assign({}, rs, { coSettings: cs, coRegistry: reg });
+  }
   // Persist a collection into another company's local store (without switching the active company)
   function writeCoCollection(coId, name, list) {
     if (!coId || coId === activeCoId()) return;
@@ -594,9 +651,6 @@
       const aid = activeCoId();
       const cur = reg.find(c => c.id === aid);
       if (cur && settings.businessName) { cur.name = settings.businessName; save(CO_REG, reg); }
-      // Keep registry on the main cloud profile so all companies are known under one account
-      settings.companyRegistry = reg;
-      settings.activeCompanyId = aid;
     } catch (e) {}
     save(sk(STORAGE.settings), settings);
     save(sk(STORAGE.counter), invoiceCounter);
@@ -630,7 +684,8 @@
   async function pushSettingsNow() {
     try {
       if (!window.HisablyCloud || !HisablyCloud.ready() || !HisablyCloud.getSession() || !navigator.onLine) return null;
-      await HisablyCloud.saveShopSettings(settings);
+      const sh = await HisablyCloud.fetchShop();
+      await HisablyCloud.saveShopSettings(coSettingsForCloud(sh && sh.settings));
       return true;
     } catch (e) { return String((e && e.message) || e).replace(/^LIMIT:\s*/, ''); }
   }
@@ -7060,10 +7115,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         const reg = coList();
         reg.push({ id, name, created: new Date().toISOString() });
         save(CO_REG, reg);
+        // Seed the NEW company's own storage (never the one that is open now), then point the next start at it
+        // the new company starts with a blank profile but keeps this phone's look, currency and PIN lock
+        const carry = {};
+        ['appLook', 'uiMode', 'currency', 'invoiceTheme', 'invoiceTemplate', 'invoiceColor', 'pinHash', 'staffHash', 'staff'].forEach(k => { if (settings[k] !== undefined) carry[k] = settings[k]; });
+        save(storageKeyForCo(id, STORAGE.settings), Object.assign(defaultSettings(), carry, { businessName: name }));
+        save(storageKeyForCo(id, STORAGE.counter), 1001);
         save(CO_ACTIVE, id);
-        // Seed empty settings with the chosen name so the new company is ready after reload
-        save(sk(STORAGE.settings), Object.assign(defaultSettings(), { businessName: name }));
-        save(sk(STORAGE.counter), 1001);
         toast('Company created');
         setTimeout(() => location.reload(), 350);
         break;
@@ -7839,6 +7897,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   // ---------- Cloud sync (record-level, last-write-wins) ----------
   let _syncAgain = false;
+  let _coNoteShown = false;
 
   function emptyRemote(shop) {
     const r = { shop: shop || null };
@@ -7882,7 +7941,14 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const seen = new Set();
     const out = [];
     const push = [];
+    // Which company does the cloud say each record belongs to?
+    const ownerOf = new Map();
+    Object.keys(otherByCo).forEach(cid => otherByCo[cid].forEach(r => ownerOf.set(r.id, cid)));
     local.forEach(l => {
+      const ownTag = l.companyId, owner = ownerOf.get(l.id);
+      // A record the cloud files under another company is not ours. The one exception: an extra company
+      // takes back its own records that an older version saved without a company tag (cloud says 'main').
+      if (owner && !(aid !== 'main' && owner === 'main' && ownTag === aid)) return;
       stampCompanyId(l);
       seen.add(l.id);
       const rt = remote.tombs[l.id];
@@ -7911,17 +7977,20 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return { list: out, push };
   }
 
-  function mergeSettings(remoteSettings) {
-    const r = (remoteSettings && typeof remoteSettings === 'object') ? remoteSettings : {};
+  function mergeSettings(remoteShopSettings) {
+    const rs = (remoteShopSettings && typeof remoteShopSettings === 'object') ? remoteShopSettings : {};
+    coAdoptRegistry(rs.coRegistry);
+    const r = coSettingsFromCloud(rs);               // this company's profile only
     const rt = ts(r.updatedAt), lt = ts(settings.updatedAt);
+    const regChanged = coRegistryDiffers(rs.coRegistry);
     // Fresh install / cleared data: the cloud profile always wins over empty defaults
     const localEmpty = !PROFILE_FIELDS.some(f => profileFilled(f[0]));
     // Simple/Full view is a per-device choice: never let the cloud copy flip it back
     const keepUi = settings.uiMode;
-    const fromCloud = () => { settings = Object.assign({}, settings, r); if (keepUi) settings.uiMode = keepUi; else if (r.uiMode == null) delete settings.uiMode; };
-    if (localEmpty && Object.keys(r).length) { fromCloud(); return null; }
-    if (rt > lt) { fromCloud(); return null; }
-    if (lt > rt) return settings;
+    const fromCloud = () => { settings = Object.assign({}, settings, coStripSettings(r)); if (keepUi) settings.uiMode = keepUi; else if (r.uiMode == null) delete settings.uiMode; };
+    if (localEmpty && Object.keys(r).length) { fromCloud(); return regChanged ? coSettingsForCloud(rs) : null; }
+    if (rt > lt) { fromCloud(); return regChanged ? coSettingsForCloud(rs) : null; }
+    if (lt > rt || regChanged) return coSettingsForCloud(rs);
     return null;
   }
 
@@ -7976,6 +8045,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     try {
       if (!silent) toast('Syncing…');
       await checkStaffAccess();                           // disabled staff are signed out; changed permissions apply now
+      // Extra companies sync only when the cloud tables can tell companies apart (supabase/companies.sql).
+      // Otherwise their records would be mixed with the original company's, so they stay on this phone.
+      const _colOk = await HisablyCloud.companyColumn();
+      if (activeCoId() !== 'main' && !_colOk) {
+        if (!_coNoteShown) { _coNoteShown = true; toast('This company is saved on this phone only. Run supabase/companies.sql in Supabase to sync extra companies.', 7000); }
+        return false;
+      }
       let remote = await HisablyCloud.fetchRemote();      // throws if ANY read fails -> local data untouched
       if (localStorage.getItem(LEGACY_FLAG)) {
         await HisablyCloud.wipeRemoteData();               // one-time: v1 left random-id copies in the cloud
@@ -8061,6 +8137,11 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   // Local data belongs to ONE account. If someone else signs in on this phone,
   // start clean so one shop's data can never be uploaded into another shop.
   function wipeLocalData() {
+    // every company on this device belongs to the previous account: remove them all, back to the original company
+    try {
+      Object.keys(localStorage).filter(k => Object.values(STORAGE).some(b => k.indexOf(b + '__') === 0)).forEach(k => localStorage.removeItem(k));
+      localStorage.removeItem(CO_REG); save(CO_ACTIVE, 'main'); _pageCo = 'main';
+    } catch (e) {}
     products = []; invoices = []; customers = []; suppliers = []; expenses = []; stockMovements = []; purchases = [];
     settings = defaultSettings();
     invoiceCounter = 1001;
@@ -8469,7 +8550,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         // Signing in on a fresh install: the profile saved in the cloud always wins over the sign-up name
         let cloudProfile = null;
         if (!isRegister && window.HisablyCloud && HisablyCloud.ready() && HisablyCloud.getSession()) {
-          try { const sh = await HisablyCloud.fetchShop(); const rs = sh && sh.settings; if (rs && typeof rs === 'object' && rs.businessName && rs.businessName !== 'My Business') cloudProfile = rs; } catch (e) { /* fall back to seeding */ }
+          try { const sh = await HisablyCloud.fetchShop(); const rs = sh && sh.settings && coSettingsFromCloud(sh.settings); if (rs && typeof rs === 'object' && rs.businessName && rs.businessName !== 'My Business') cloudProfile = rs; } catch (e) { /* fall back to seeding */ }
         }
         if (cloudProfile) {
           { const ui = settings.uiMode; settings = Object.assign({}, settings, cloudProfile); if (ui) settings.uiMode = ui; else delete settings.uiMode; }

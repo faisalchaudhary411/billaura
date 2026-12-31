@@ -40,6 +40,20 @@
     return client;
   }
 
+  // Companies: one cloud account can hold several businesses. Each cloud row carries a company_id
+  // (supabase/companies.sql adds the column). Until that SQL is run only the original company syncs,
+  // so records of different businesses can never be mixed together.
+  let coCol = null;
+  async function companyColumn(force) {
+    if (coCol !== null && !force) return coCol;
+    const sb = getClient(); if (!sb) return false;
+    try {
+      const { error } = await sb.from('products').select('company_id').limit(1);
+      coCol = error ? null : true;     // only a success is remembered; a miss is checked again next sync
+    } catch (e) { coCol = null; }
+    return coCol === true;
+  }
+
   function need() {
     const sb = getClient();
     if (!sb) throw new Error('Online features are not available right now. Please try again later.');
@@ -273,7 +287,7 @@
       const live = [], tombs = {};
       rows[i].forEach(r => {
         if (r.deleted_at) tombs[r.id] = r.deleted_at;
-        else live.push(FROM_DB[t](r));
+        else { const m = FROM_DB[t](r); m.companyId = r.company_id || 'main'; live.push(m); }
       });
       out[t] = { live, tombs };
     });
@@ -326,7 +340,7 @@
     for (const t of order) {
       const key = t === 'stock_movements' ? 'stockMovements' : t;
       const list = changes[key] || [];
-      if (list.length) await upsertChunks(t, list.map(r => TO_DB[t](r, sid)));
+      if (list.length) await upsertChunks(t, list.map(r => { const o = TO_DB[t](r, sid); if (coCol) o.company_id = r.companyId || 'main'; return o; }));
       const tb = (changes.tombs || {})[key];
       if (tb && Object.keys(tb).length) await tombstone(t, tb);
     }
@@ -584,6 +598,8 @@
     staffProfile,
     shopId,
     fetchShop,
+    companyColumn,
+    hasCompanyColumn: () => coCol === true,
     fetchPlatformSettings,
     fetchAnnouncements,
     serverOffsetMs,
