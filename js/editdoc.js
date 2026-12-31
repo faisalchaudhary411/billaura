@@ -32,7 +32,15 @@
       charges: mt.charges || 0, round: !!mt.roundOff, inclTax: !!mt.inclTax, q: '',
       paid: d.paidAmount || 0, mode: mt.paymentMode || 'Cash', dueDate: mt.dueDate || '', billNo: mt.billNo || '', validUntil: mt.validUntil || ''
     };
-    C().closeModal(); C().setView('edit-doc');
+    C().closeModal();
+    try {
+      /* Drop any stale edit-doc entries so Back does not land on an empty edit screen */
+      const vs = C().viewStack;
+      if (Array.isArray(vs)) {
+        for (let i = vs.length - 1; i >= 0; i--) if (vs[i] === 'edit-doc' || vs[i] === 'vy-prev') vs.splice(i, 1);
+      }
+    } catch (e) {}
+    C().setView('edit-doc');
   };
   E.perms['edit-doc'] = null; E.perms['ed-add'] = null; E.perms['ed-del'] = null; E.perms['ed-save'] = null; E.perms['ed-seg'] = null; E.perms['ed-pick'] = null; E.perms['ed-scan'] = null; E.perms['ed-cancel'] = null;
 
@@ -66,8 +74,15 @@
     title: 'Edit', perm: null,
     html() {
       if (!ED) {
-        /* Stale history entry (back into edit-doc after cancel/leave) — bounce to invoices */
-        setTimeout(() => { try { const c = C(); if (c && c.view === 'edit-doc') c.setView('invoices', { replace: true }); } catch (e) {} }, 0);
+        setTimeout(() => {
+          try {
+            const c = C();
+            if (c && c.view === 'edit-doc') {
+              try { if (Array.isArray(c.viewStack)) c.viewStack = c.viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev'); } catch (e) {}
+              c.setView('invoices', { replace: true });
+            }
+          } catch (e) {}
+        }, 0);
         return '<div class="doc-empty" style="padding:24px">Closing…</div>';
       }
       const d = find(ED.kind, ED.id); if (!d) return '<div class="doc-empty" style="padding:24px">Document not found.</div>';
@@ -126,10 +141,38 @@
   E.afterRender = function (view, el) {
     if (prevAR) { try { prevAR(view, el); } catch (e) { console.error(e); } }
     if (view === 'edit-doc' && ED && vy()) window._vyCtx = vyCtx();
-    /* Leaving edit-doc clears draft so a later back/re-open does not restore a half-finished form */
-    if (view !== 'edit-doc' && ED) { ED = null; try { window._vyCtx = null; } catch (e) {} }
+    if (view === 'edit-doc') {
+      const b = document.getElementById('backBtn');
+      if (b && !b.dataset.edBack) {
+        b.dataset.edBack = '1';
+        const go = () => {
+          try { delete b.dataset.edBack; } catch (e) {}
+          const k = ED && ED.kind; ED = null; try { window._vyCtx = null; } catch (e) {}
+          try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev'); } catch (e) {}
+          C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true });
+        };
+        /* Prefer a clean exit over walking a polluted history stack (parties → empty edit) */
+        b.addEventListener('click', function edBackOnce(ev) {
+          if (C().view !== 'edit-doc') return;
+          ev.preventDefault(); ev.stopImmediatePropagation();
+          b.removeEventListener('click', edBackOnce, true);
+          go();
+        }, true);
+      }
+    } else {
+      const b = document.getElementById('backBtn');
+      if (b) try { delete b.dataset.edBack; } catch (e) {}
+    }
+    /* Clear draft only when leaving the edit flow entirely (keep through vy-prev / overlays) */
+    if (ED && view !== 'edit-doc' && view !== 'vy-prev') {
+      ED = null; try { window._vyCtx = null; } catch (e) {}
+    }
   };
-  A['ed-cancel'] = () => { const k = ED && ED.kind; ED = null; C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true }); };
+  A['ed-cancel'] = () => {
+    const k = ED && ED.kind; ED = null; try { window._vyCtx = null; } catch (e) {}
+    try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev'); } catch (e) {}
+    C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true });
+  };
 
   // Rewrite a document's own stock-register rows from its lines: one row per item, note "Invoice N" / "Return N" / "Purchase N".
   function rebuildMoves(d, lines, pur) {

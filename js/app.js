@@ -6403,9 +6403,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         <div class="text-sm text-secondary" style="margin-top:6px">${isOn && lastWk != null ? 'Sales in last week: ' + lastWk : (isOn ? 'Current company' : 'Tap to open')}</div></div></div>
         <div class="tags"><span class="co-tag">${c.id === 'main' ? 'Original' : 'Company'}</span>${isOn ? '<span class="co-tag on">Active</span>' : ''}${c.id !== 'main' ? `<button class="co-del" data-action="co-delete" data-id="${escapeHtml(c.id)}" aria-label="Delete company">${ico('trash') || 'Delete'}<span>Delete</span></button>` : ''}</div></div>`;
     }).join('');
-    return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b> · one cloud account, separate books per company' : 'Companies on this device — each has its own items, sales and parties'}</div>
+    return `<div class="fade-in" style="padding-bottom:100px"><div style="padding:12px 16px 4px;color:#6F7589;font-size:.875rem;line-height:1.45">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b> · one cloud account, separate books per company' : 'Companies on this device — each has its own items, sales and parties'}</div>
       ${list}
-      <p class="text-sm text-secondary" style="padding:0 16px 8px">Each company is a full separate business (own stock, invoices, parties). Cloud sync keeps every company under this same account without mixing data.</p>
+      <p class="text-sm text-secondary" style="padding:4px 16px 12px;margin:0">Each company is a full separate business (own stock, invoices, parties). Cloud sync keeps every company under this same account without mixing data.</p>
       <div class="bottom-btns"><button class="btn btn-outline" data-action="import-data">Restore backup</button><button class="btn btn-primary" data-action="add-company">${ico('plus')} Add Company</button></div>`;
   }
 
