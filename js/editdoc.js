@@ -40,8 +40,8 @@
       }
     } catch (e) {}
     /* Remember return target so Back never lands on a dead Document page */
-    window._edReturn = { kind: ED.kind, id: ED.id };
-    C().setView('edit-doc');
+    window._edReturn = { kind: ED.kind, id: ED.id, from: C().view };
+    C().setView('edit-doc', { replace: true });
   };
   E.perms['edit-doc'] = null; E.perms['ed-add'] = null; E.perms['ed-del'] = null; E.perms['ed-save'] = null; E.perms['ed-seg'] = null; E.perms['ed-pick'] = null; E.perms['ed-scan'] = null; E.perms['ed-cancel'] = null;
 
@@ -148,11 +148,7 @@
         b.dataset.edBack = '1';
         const go = () => {
           try { delete b.dataset.edBack; } catch (e) {}
-          const ret = window._edReturn || {}; const k = (ED && ED.kind) || ret.kind; const id = (ED && ED.id) || ret.id;
-          ED = null; try { window._vyCtx = null; window._edReturn = null; } catch (e) {}
-          try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev' && v !== 'txn-view'); } catch (e) {}
-          /* Prefer the list; avoid reopening a txn-view that already lost its document pointer */
-          C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true });
+          leaveEdit();
         };
         /* Prefer a clean exit over walking a polluted history stack (parties → empty edit) */
         b.addEventListener('click', function edBackOnce(ev) {
@@ -171,11 +167,23 @@
       ED = null; try { window._vyCtx = null; } catch (e) {}
     }
   };
-  A['ed-cancel'] = () => {
-    const k = ED && ED.kind; ED = null; try { window._vyCtx = null; } catch (e) {}
-    try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev'); } catch (e) {}
-    C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true });
-  };
+  
+  window._edLeave = function leaveEdit() {
+    const ret = window._edReturn || {};
+    const k = (ED && ED.kind) || ret.kind;
+    ED = null;
+    try { window._vyCtx = null; window._edReturn = null; } catch (e) {}
+    try {
+      if (Array.isArray(C().viewStack)) {
+        C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'vy-prev' && v !== 'txn-view' && v !== 'invoices' && v !== 'purchases');
+      }
+    } catch (e) {}
+    const dest = k === 'pur' ? 'purchases' : 'invoices';
+    /* replace current history entry so one Back from the list reaches Home */
+    C().setView(dest, { replace: true });
+  }
+
+  A['ed-cancel'] = () => { leaveEdit(); };
 
   // Rewrite a document's own stock-register rows from its lines: one row per item, note "Invoice N" / "Return N" / "Purchase N".
   function rebuildMoves(d, lines, pur) {

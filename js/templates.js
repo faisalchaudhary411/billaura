@@ -223,11 +223,13 @@ table th{border:1px solid #222;background:#f1f1f1;color:#111}table td{border:1px
         const hdrH = Math.max(88, Math.min(Math.round(H * 0.13), 150));
         const ftrH = hasFtr ? Math.max(78, Math.min(Math.round(H * 0.095), 120)) : 32;
         const ftrPad = hasFtr ? ftrH + 10 : 28;
+        /* background-image (not <img object-fit>) so html2canvas does not stretch banners */
+        const cssBg = (u) => String(u || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
         const hdrImg = s.hdrBanner
-          ? `<img class="pbn" src="${esc(s.hdrBanner)}" alt="">`
+          ? `<div class="pbn" style="background-image:url(&quot;${cssBg(s.hdrBanner)}&quot;)"></div>`
           : `<div class="pgen">${logo ? `<span class="pl">${logo}</span>` : ''}<div class="pgc">${contactW}</div>${wave}</div>`;
         tcss = `body{padding:0 0 ${ftrPad}px;overflow:visible;position:relative;line-height:1.32}
-.pbn{display:block;width:100%;height:${hdrH}px;max-height:${hdrH}px;object-fit:cover;object-position:center center}
+.pbn{display:block;width:100%;height:${hdrH}px;max-height:${hdrH}px;background-size:cover;background-position:center center;background-repeat:no-repeat}
 .pgen{position:relative;height:${Math.max(72, Math.round(hdrH * 0.92))}px;min-height:72px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 28px;overflow:hidden}
 .pgen .logo{width:44px;height:44px;background:#fff;padding:3px;border-radius:8px}.pgc{text-align:right;font-size:${fs - 2}px;line-height:1.3;color:rgba(255,255,255,.92);max-width:58%;position:relative;z-index:1}
 .pl{position:relative;z-index:1}
@@ -276,7 +278,7 @@ td{border-bottom:1px solid #e6eaf2;padding:5px 8px;vertical-align:middle}
 .pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:1px 12px}.pbank b{color:#141a2b}
 .psoc{margin-top:3px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;background:#141a2b;color:#fff;border-radius:999px;padding:4px 12px;font-size:${fs - 3}px}
 .psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:3px}
-.pfb{display:block;width:100%;height:auto;max-height:${ftrH}px;object-fit:contain;object-position:center bottom;border-radius:6px}
+.pfb{display:block;width:100%;height:${ftrH}px;max-height:${ftrH}px;background-size:contain;background-position:center bottom;background-repeat:no-repeat;border-radius:6px}
 @media print{
   body{padding-bottom:${ftrPad}px !important;position:relative}
   .pft{position:fixed !important;left:0;right:0;bottom:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -287,7 +289,7 @@ td{border-bottom:1px solid #e6eaf2;padding:5px 8px;vertical-align:middle}
 }`;
         const bankBits = [s.bankName ? `<span><b>Bank:</b> ${esc(s.bankName)}</span>` : '', s.bankTitle ? `<span><b>Title:</b> ${esc(s.bankTitle)}</span>` : '', s.bankAccount ? `<span><b>Account:</b> ${esc(s.bankAccount)}</span>` : '', s.walletNumbers ? `<span>${esc(s.walletNumbers)}</span>` : ''].filter(Boolean).join('');
         const socBits = [s.website ? `<span><b>Web</b>${esc(s.website)}</span>` : '', s.youtube ? `<span><b>YouTube</b>${esc(s.youtube)}</span>` : '', s.facebook ? `<span><b>Facebook</b>${esc(s.facebook)}</span>` : '', s.whatsapp ? `<span><b>WhatsApp</b>${esc(s.whatsapp)}</span>` : ''].filter(Boolean).join('');
-        proFoot = `<div class="pft">${s.ftrBanner ? `<img class="pfb" src="${esc(s.ftrBanner)}" alt="">` : (bankBits ? `<div class="pbank"><div class="bt2">Bank Account<br>Details</div><div class="bk">${bankBits}</div></div>` : '')}${!s.ftrBanner && socBits ? `<div class="psoc">${socBits}</div>` : ''}</div>`;
+        proFoot = `<div class="pft">${s.ftrBanner ? `<div class="pfb" style="background-image:url(&quot;${cssBg(s.ftrBanner)}&quot;)"></div>` : (bankBits ? `<div class="pbank"><div class="bt2">Bank Account<br>Details</div><div class="bk">${bankBits}</div></div>` : '')}${!s.ftrBanner && socBits ? `<div class="psoc">${socBits}</div>` : ''}</div>`;
         const stPill = (!o.deliveryNote && !isEst) ? `<span class="pill" style="background:${stColor}">${status}</span>` : '';
         head = `${hdrImg}<div class="in"><div class="ph"><div>${flag(s, 'printCompanyName', true) ? `<div class="bn">${esc(s.businessName || 'Business')}</div>` : ''}${phoneTxt ? `<div class="sm">Ph: ${phoneTxt}</div>` : ''}</div><div class="pt"><div class="ti2">${esc(title)}</div>${stPill}</div></div><hr class="prule"><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
         break;
@@ -427,20 +429,42 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>`
         try {
           const d = f.contentDocument, body = d.body;
           f.style.height = Math.max(b.H, body.scrollHeight) + 'px';
-          const cv = await window.html2canvas(body, { scale: scale || 2, backgroundColor: '#ffffff', useCORS: true, width: b.W, windowWidth: b.W });
+          /* scale 1.25 is much faster; images use background-size so they do not stretch */
+          const cv = await window.html2canvas(body, {
+            scale: scale || 1.25,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            width: b.W,
+            windowWidth: b.W,
+            logging: false,
+            imageTimeout: 4000,
+            onclone: (doc) => {
+              /* ensure banner divs keep cover/contain in the clone */
+              doc.querySelectorAll('.pbn').forEach(el => {
+                el.style.backgroundSize = 'cover';
+                el.style.backgroundPosition = 'center center';
+                el.style.backgroundRepeat = 'no-repeat';
+              });
+              doc.querySelectorAll('.pfb').forEach(el => {
+                el.style.backgroundSize = 'contain';
+                el.style.backgroundPosition = 'center bottom';
+                el.style.backgroundRepeat = 'no-repeat';
+              });
+            }
+          });
           resolve({ canvas: cv, W: b.W, H: b.H, land: b.land });
-        } catch (e) { reject(e); } finally { setTimeout(() => f.remove(), 100); }
-      }, 350);
+        } catch (e) { reject(e); } finally { setTimeout(() => f.remove(), 50); }
+      }, 120);
       document.body.appendChild(f); f.srcdoc = b.html;
     });
   }
   async function image(inv, ctx, o) {
-    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.6);
-    return new Promise(res => r.canvas.toBlob(res, 'image/jpeg', 0.92));
+    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.25);
+    return new Promise(res => r.canvas.toBlob(res, 'image/jpeg', 0.85));
   }
   async function pdf(inv, ctx, o, filename) {
-    /* scale 1.6 is ~40% faster than 2 with little quality loss for invoice text */
-    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.6);
+    /* scale 1.25 keeps text sharp and is much faster than 2 */
+    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.25);
     const { jsPDF } = window.jspdf;
     const mmW = r.land ? 297 : (optsFrom(ctx.settings, o).pageSize === 'A5' ? 148 : 210);
     const mmH = mmW * r.H / r.W;
@@ -469,7 +493,7 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>`
         g.drawImage(footStrip, 0, y);
       }
       if (p) doc.addPage([mmW, mmH], r.land ? 'landscape' : 'portrait');
-      doc.addImage(sl.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
+      doc.addImage(sl.toDataURL('image/jpeg', 0.82), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
     }{ const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); if (o && o.__blob) return bl; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
   }
 
