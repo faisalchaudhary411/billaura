@@ -202,7 +202,7 @@ const C = () => window.BillauraCore;
   function updTotalsOnly() { const bar = document.getElementById('pzBar'); if (!bar) return; const c = posCalc(), n = P.lines.reduce((a, l) => a + l.qty, 0); const st = bar.querySelector('strong'); if (st) st.textContent = cur() + ' ' + m(c.payable); const sp = bar.querySelector('span'); if (sp) sp.textContent = n + ' item' + (n === 1 ? '' : 's'); }
   const A = E.actions;
   E.simple = () => false;
-  E.brId = () => 'main'; E.stamp = () => {}; E.stockAt = p => Number(p.stock) || 0; E.priceOf = p => Number(p.price) || 0; E.brName = () => '';
+  E.brId = () => 'main'; E.stamp = () => {}; E.stockAt = p => Number(p.stock) || 0; E.priceOf = p => Number(p.price) || 0; E.brName = () => ''; E.brActive = () => false; E.brList = l => l; E.brExp = l => l; E.brMoves = l => l;
   A['pz-add'] = (t, e) => { if (e.target.closest('[data-action="pz-fav"]')) return; add(t.dataset.id); };
   A['pz-fav'] = t => { const f = (S().favourites = S().favourites || []), i = f.indexOf(t.dataset.id); if (i >= 0) f.splice(i, 1); else f.push(t.dataset.id); C().persist(); drawGrid(); };
   A['pz-filter'] = t => { P.filter = t.dataset.v; P.q = ''; const s = document.getElementById('pzSearch'); if (s) s.value = ''; document.querySelectorAll('#pzChips .cat-chip').forEach(b => b.classList.toggle('active', b === t)); drawGrid(); };

@@ -13,6 +13,7 @@
 
   const INVOICE_TEMPLATES = [
     { id: 'modern', name: 'Modern Elite' },
+    { id: 'pro', name: 'Pro Banner (Shop)' },
     { id: 'tally', name: 'Tally Theme' },
     { id: 'classic', name: 'Classic' },
     { id: 'banner', name: 'Bold Banner' },
@@ -198,7 +199,7 @@ tr{break-inside:avoid}thead{display:table-header-group}
 .pg{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#a0a8b8;font-size:${fs - 3}px}
 .brandline{height:0}
 `;
-    let tcss = '', head = '';
+    let tcss = '', head = '', proFoot = '';
     const metaBlock = `<div class="meta">${metaHTML}</div>`;
     switch (o.template) {
       case 'tally':
@@ -214,6 +215,28 @@ table th{border:1px solid #222;background:#f1f1f1;color:#111}table td{border:1px
 .two{display:flex;justify-content:space-between;margin:12px 0}th{border-top:1.5px solid #1c2233;border-bottom:1.5px solid #1c2233}td{border-bottom:1px solid #e1e6ee}`;
         head = `<div class="hd">${brand}</div><div class="ttl2">${title.toUpperCase()}</div><div class="two"><div>${billTo}</div><div style="min-width:220px">${metaBlock}</div></div>`;
         break;
+      case 'pro': {
+        const wave = `<svg viewBox="0 0 800 120" preserveAspectRatio="none" style="position:absolute;left:0;bottom:-1px;width:100%;height:46px"><path d="M0 70 C140 10 280 120 430 70 C560 28 680 40 800 8 L800 120 L0 120Z" fill="#fff"/><path d="M0 92 C160 40 300 128 450 86 C580 52 700 62 800 38" fill="none" stroke="${accent}" stroke-width="6" opacity=".9"/></svg>`;
+        const contactW = [phoneTxt, emailTxt, addrTxt].filter(Boolean).map(x => `<div>${x}</div>`).join('');
+        const hdrImg = s.hdrBanner ? `<img class="pbn" src="${esc(s.hdrBanner)}" alt="">` : `<div class="pgen">${logo ? `<span class="pl">${logo}</span>` : ''}<div class="pgc">${contactW}</div>${wave}</div>`;
+        tcss = `body{padding:0 0 ${(s.ftrBanner || s.bankAccount || s.bankName || s.walletNumbers || s.website || s.youtube || s.facebook || s.whatsapp) ? 170 : 60}px}.pbn{display:block;width:100%;height:auto;max-height:${Math.round(H * 0.17)}px;object-fit:cover}
+.pgen{position:relative;height:${Math.round(H * 0.1)}px;min-height:96px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 40px;overflow:hidden}
+.pgen .logo{width:60px;height:60px;background:#fff;padding:4px;border-radius:10px}.pgc{text-align:right;font-size:${fs - 1.5}px;line-height:1.5;color:rgba(255,255,255,.92);max-width:56%;position:relative;z-index:1}
+.pl{position:relative;z-index:1}.in{padding:0 40px}.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:14px 0 10px}.ph .bn{font-size:${fs + 7}px;text-transform:uppercase;letter-spacing:.02em}
+.pt{text-align:right}.pt .ti2{font-size:${fs + 14}px;font-weight:500;color:${accent};line-height:1.1}.pill{display:inline-block;margin-top:6px;color:#fff;padding:3px 14px;border-radius:999px;font-weight:700;font-size:${fs - 2}px;letter-spacing:.05em}
+.prule{border:0;height:2.5px;background:${accent};margin:0 0 14px;border-radius:2px}.two{display:flex;justify-content:space-between;gap:16px;margin-bottom:14px}.two>div{border-radius:14px;padding:11px 16px;background:${soft(accent, .09)}}.two>div:first-child{flex:1.25}.two>div:last-child{flex:1}
+table{border-collapse:separate;border-spacing:0}th{background:${soft(accent, .14)};color:${accent};font-weight:700}th:first-child{border-radius:999px 0 0 999px;padding-left:16px}th:last-child{border-radius:0 999px 999px 0;padding-right:16px}td{border-bottom:1px solid #e6eaf2}
+.ti{border-radius:6px;width:38px;height:38px}.tn{min-height:38px}.sumrow td{border-top:0;background:${soft(accent, .07)};font-weight:800}.sumrow td:first-child{border-radius:999px 0 0 999px}.sumrow td:last-child{border-radius:0 999px 999px 0}
+.grand{background:${accent};color:#fff;border-radius:14px;padding:10px 16px}.bottom{margin-top:16px}.rb{margin-top:22px}.sgl{border-top:1px solid #9aa3b5}
+.pft{position:absolute;left:40px;right:40px;bottom:46px}.pbank{display:flex;gap:14px;align-items:center;border:1.5px solid ${soft(accent, .35)};border-radius:16px;padding:9px 16px;background:${soft(accent, .05)};font-size:${fs - 2}px;line-height:1.45}.pbank .bt2{font-weight:800;color:${accent};white-space:nowrap}.pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:2px 22px}.pbank b{color:#141a2b}
+.psoc{margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;background:#141a2b;color:#fff;border-radius:999px;padding:8px 20px;font-size:${fs - 2.5}px}.psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:4px}.pfb{display:block;width:100%;height:auto;max-height:${Math.round(H * 0.13)}px;object-fit:contain;border-radius:12px}`;
+        const bankBits = [s.bankName ? `<span><b>Bank:</b> ${esc(s.bankName)}</span>` : '', s.bankTitle ? `<span><b>Title:</b> ${esc(s.bankTitle)}</span>` : '', s.bankAccount ? `<span><b>Account:</b> ${esc(s.bankAccount)}</span>` : '', s.walletNumbers ? `<span>${esc(s.walletNumbers)}</span>` : ''].filter(Boolean).join('');
+        const socBits = [s.website ? `<span><b>Web</b>${esc(s.website)}</span>` : '', s.youtube ? `<span><b>YouTube</b>${esc(s.youtube)}</span>` : '', s.facebook ? `<span><b>Facebook</b>${esc(s.facebook)}</span>` : '', s.whatsapp ? `<span><b>WhatsApp</b>${esc(s.whatsapp)}</span>` : ''].filter(Boolean).join('');
+        proFoot = `<div class="pft">${s.ftrBanner ? `<img class="pfb" src="${esc(s.ftrBanner)}" alt="">` : (bankBits ? `<div class="pbank"><div class="bt2">Bank Account<br>Details</div><div class="bk">${bankBits}</div></div>` : '')}${!s.ftrBanner && socBits ? `<div class="psoc">${socBits}</div>` : ''}</div>`;
+        const stPill = (!o.deliveryNote && !isEst) ? `<span class="pill" style="background:${stColor}">${status}</span>` : '';
+        head = `${hdrImg}<div class="in"><div class="ph"><div>${flag(s, 'printCompanyName', true) ? `<div class="bn">${esc(s.businessName || 'Business')}</div>` : ''}${phoneTxt ? `<div class="sm">Ph: ${phoneTxt}</div>` : ''}</div><div class="pt"><div class="ti2">${esc(title)}</div>${stPill}</div></div><hr class="prule"><div class="two"><div>${billTo}</div><div>${metaBlock}</div></div>`;
+        break;
+      }
       case 'banner':
         tcss = `body{padding:0}.in{padding:26px 40px}.bar{background:${accent};color:#fff;padding:26px 40px;display:flex;justify-content:space-between;align-items:center}.bar .bn{color:#fff}.bar .sm{color:rgba(255,255,255,.88)}.bar .logo{background:#fff;padding:4px}
 .bt{font-size:${fs + 14}px;font-weight:800;letter-spacing:.06em;text-align:right}.two{display:flex;justify-content:space-between;margin:18px 0 12px}th{background:${accent};color:#fff}tr:nth-child(even) td{background:#f7f9fc}td{border-bottom:1px solid #e9edf4}`;
@@ -310,7 +333,7 @@ body{padding-top:0}.two{display:flex;gap:14px;margin:16px 0 10px}.two>div{flex:1
 th{background:${soft(accent, .12)};color:${accent};border-radius:0}th:first-child{border-radius:8px 0 0 8px}th:last-child{border-radius:0 8px 8px 0}td{border-bottom:1px solid #edf0f6}`;
         head = `<div class="top">${brand}<div><div class="tt">${title}</div><div style="text-align:right;margin-top:4px">${stamp}</div></div></div><div class="two"><div class="box">${billTo}</div><div class="box">${metaBlock}</div></div>`;
     }
-    const close = (o.template === 'tally' || o.template === 'tax1') ? '</div>' : o.template === 'divine' ? '</div><div class="ft"></div>' : (o.template === 'banner' || o.template === 'regal' || o.template === 'imperial') ? '</div>' : (o.template === 'frame' || o.template === 'royal') ? '</div></div>' : '';
+    const close = (o.template === 'tally' || o.template === 'tax1') ? '</div>' : o.template === 'divine' ? '</div><div class="ft"></div>' : (o.template === 'banner' || o.template === 'regal' || o.template === 'imperial' || o.template === 'pro') ? '</div>' + proFoot : (o.template === 'frame' || o.template === 'royal') ? '</div></div>' : '';
     const bodyHTML = `${orig}${head}
 <table><thead>${thead}</thead><tbody>${tbody}</tbody><tfoot>${qtyRow}</tfoot></table>
 <div class="bottom"><div class="bl">${words}${desc}${terms}${qr}</div>${showPrices ? totalsHTML : ''}</div>
@@ -438,5 +461,11 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
     try { return await window.html2canvas(host.firstChild, { scale: 3, backgroundColor: null, useCORS: true }); } finally { host.remove(); }
   }
 
-  window.BillauraTemplates = { build, printHTML, renderRaw, INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
+  // paper size in px for the current settings (page size + orientation + landscape themes): the preview screens use this so A5 / Letter / landscape are never cropped
+  function pageDims(s, oIn) {
+    const o = optsFrom(s || {}, oIn), land = o.template === 'landscape' || o.template === 'landscape2' || o.orientation === 'landscape';
+    const base = PAGES[o.pageSize] || PAGES.A4;
+    return land ? [Math.max(base[0], base[1]), Math.min(base[0], base[1])] : [base[0], base[1]];
+  }
+  window.BillauraTemplates = { pageDims, build, printHTML, renderRaw, INVOICE_TEMPLATES, COLORS, PAGES, CARD_TEMPLATES, optsFrom, docHTML, printDoc, renderCanvas, image, pdf, cardHTML, cardCanvas };
 })();

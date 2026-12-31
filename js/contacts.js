@@ -37,56 +37,101 @@
     }
     return pickVcf();
   }
-  function rows() {
-    const q = Q.trim().toLowerCase(), dup = have();
-    const shown = LIST.map((c, i) => ({ c, i })).filter(x => !q || (x.c.name + ' ' + x.c.phone).toLowerCase().includes(q));
-    return shown.slice(0, 300).map(({ c, i }) => {
-      const d = dup(c), on = SEL.has(i);
-      return `<div class="ct-row ${d ? 'ct-dup' : ''}" data-action="ct-tog" data-i="${i}"><span class="ct-ck ${on ? 'on' : ''}">${on ? '✓' : ''}</span><div class="ct-nm"><b>${h(c.name || c.phone)}</b><span>${h(c.name ? c.phone : '')}${d ? ' · already in Parties' : ''}</span></div></div>`;
-    }).join('') + (shown.length > 300 ? `<div class="pty-note">Showing 300 of ${shown.length}. Search to narrow down.</div>` : '') + (shown.length ? '' : '<div class="pty-note">No contacts match.</div>');
+  // ---- fast list: wait screen right away, 5-minute cache, one-pass de-dupe, only ~40 rows in the DOM (more load as you scroll) ----
+  const PAGE = 40; let CACHE = null, SHOWN = [], DUP = null, NONUM = false, SHOWN_N = 0, _qt = 0;
+  const CMP = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare : (x, y) => x < y ? -1 : x > y ? 1 : 0;
+  E.ctClear = () => { CACHE = null; };
+  const prep = c => { c._s = ((c.name || '') + ' ' + (c.phone || '')).toLowerCase(); return c; };
+  function build(list) {
+    const seen = new Set(), out = [];
+    for (let k = 0; k < list.length; k++) { const c = list[k], key = (c.name || '').toLowerCase() + '|' + dg(c.phone); if (seen.has(key)) continue; seen.add(key); out.push(prep(c)); }
+    out.sort((a, b) => CMP(a.name || a.phone, b.name || b.phone));
+    return out;
   }
-  function head() { const n = SEL.size; return `<button class="btn btn-primary btn-block" data-action="ct-import" ${n ? '' : 'disabled'}>Add ${n || ''} part${n === 1 ? 'y' : 'ies'}</button>`; }
+  function compute() {
+    const q = Q.trim().toLowerCase(); DUP = have();
+    SHOWN = []; for (let i = 0; i < LIST.length; i++) { const c = LIST[i]; if ((NONUM || dg(c.phone)) && (!q || c._s.includes(q))) SHOWN.push(i); }
+  }
+  const rowHTML = i => {
+    const c = LIST[i], d = DUP(c), on = SEL.has(i);
+    return `<div class="ct-row ${d ? 'ct-dup' : ''}" data-action="ct-tog" data-i="${i}"><span class="ct-ck ${on ? 'on' : ''}">${on ? '✓' : ''}</span><div class="ct-nm"><b>${h(c.name || c.phone)}</b><span>${h(c.name ? c.phone : '')}</span></div>${d ? '<em class="ct-tag">Already added</em>' : ''}</div>`;
+  };
+  function drawMore() {
+    const l = document.getElementById('ctList'); if (!l) return;
+    const old = l.querySelector('.ct-more'); if (old) old.remove();
+    const end = Math.min(SHOWN.length, SHOWN_N + PAGE); let html = '';
+    for (let k = SHOWN_N; k < end; k++) html += rowHTML(SHOWN[k]);
+    SHOWN_N = end; l.insertAdjacentHTML('beforeend', html);
+    if (SHOWN_N < SHOWN.length) l.insertAdjacentHTML('beforeend', '<div class="ct-more" style="height:1px"></div>');
+    watch();
+  }
+  let _io = null;
+  function watch() {
+    const l = document.getElementById('ctList'), m = l && l.querySelector('.ct-more'); if (_io) { _io.disconnect(); _io = null; }
+    if (m && 'IntersectionObserver' in window) { _io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) drawMore(); }, { root: l, rootMargin: '500px' }); _io.observe(m); }
+  }
+  function foot() { const n = SEL.size; return `<button class="btn btn-primary btn-block" data-action="ct-import" ${n ? '' : 'disabled'}>Add ${n || ''} part${n === 1 ? 'y' : 'ies'}</button>`; }
+  const count = () => { const e = document.getElementById('ctCount'); if (e) e.textContent = SHOWN.length + ' of ' + LIST.length + ' contacts' + (NONUM ? '' : ' with a number'); };
+  function refresh(keepScroll) {
+    compute(); const l = document.getElementById('ctList'); if (!l) return;
+    SHOWN_N = 0; l.innerHTML = ''; if (!keepScroll) l.scrollTop = 0;
+    if (!SHOWN.length) l.innerHTML = '<div class="pty-note">No contacts match.</div>'; else drawMore();
+    count(); const f = document.getElementById('ctFoot'); if (f) f.innerHTML = foot();
+  }
   function show() {
     document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay"><div class="modal-sheet pty-sheet"><div class="modal-handle"></div>
       <div class="modal-header"><h3 class="modal-title">Import from contacts</h3><button class="modal-close" data-action="close-modal" aria-label="Close">✕</button></div>
       <div class="pty-body" style="display:flex;flex-direction:column;min-height:0"><input class="search-input" data-in="ct-q" type="search" placeholder="Search ${LIST.length} contacts…" autocomplete="off" style="margin:0 0 8px">
-      <div class="ct-bar"><button type="button" class="btn btn-outline btn-sm" data-action="ct-all">Select all shown</button><button type="button" class="btn btn-outline btn-sm" data-action="ct-none">Clear</button></div>
-      <div id="ctList" style="overflow:auto;flex:1;-webkit-overflow-scrolling:touch">${rows()}</div></div>
-      <div class="modal-actions" id="ctFoot" style="padding:10px 0 0">${head()}</div></div></div>`;
+      <div class="ct-bar"><button type="button" class="btn btn-outline btn-sm" data-action="ct-all">Select all shown</button><button type="button" class="btn btn-outline btn-sm" data-action="ct-none">Clear</button><button type="button" class="btn btn-outline btn-sm" data-action="ct-nonum">${NONUM ? 'Hide' : 'Show'} no-number</button><button type="button" class="btn btn-outline btn-sm" data-action="ct-reload" aria-label="Reload contacts">↻</button></div>
+      <div id="ctCount" class="ct-count"></div>
+      <div id="ctList" style="overflow:auto;flex:1;-webkit-overflow-scrolling:touch;min-height:200px"></div></div>
+      <div class="modal-actions" id="ctFoot" style="padding:10px 0 0">${foot()}</div></div></div>`;
+    refresh();
   }
-  const refresh = () => { const l = document.getElementById('ctList'); if (l) l.innerHTML = rows(); const f = document.getElementById('ctFoot'); if (f) f.innerHTML = head(); };
-  A['pty-contacts'] = async () => {
+  const waitBox = msg => { document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay"><div class="modal-sheet pty-sheet ct-wait"><div class="modal-handle"></div><div class="ct-spin"></div><b>${msg}</b><small>Large address books can take a few seconds the first time.</small></div></div>`; };
+  async function open(force) {
     try {
-      C().toast && 0;
+      if (!force && CACHE && Date.now() - CACHE.t < 300000) { LIST = CACHE.list; SEL = new Set(); Q = ''; show(); return; }
+      waitBox('Reading your contacts…');
+      await new Promise(r => setTimeout(r, 30));           // let the wait screen paint before the heavy part
       const list = await load();
-      if (!list || !list.length) { C().toast('No contacts found'); return; }
-      const dup = have(), seen = new Set();
-      LIST = list.filter(c => { const k = (c.name || '').toLowerCase() + '|' + dg(c.phone); if (seen.has(k)) return false; seen.add(k); return true; })
-        .sort((a, b) => (a.name || a.phone).localeCompare(b.name || b.phone));
+      if (!list || !list.length) { C().closeModal(); C().toast('No contacts found'); return; }
+      LIST = build(list); CACHE = { t: Date.now(), list: LIST };
       SEL = new Set(); Q = ''; show();
     } catch (e) {
+      C().closeModal();
       const m = String(e && e.message || e);
       if (/cancel|abort/i.test(m) || (e && e.name === 'AbortError')) return;
       C().toast(/denied/i.test(m) ? 'Allow Contacts permission in phone settings to import' : /no-plugin/.test(m) ? 'Update the Billaura app to import contacts' : 'Could not read contacts');
     }
+  }
+  A['pty-contacts'] = () => open(false);
+  A['ct-reload'] = () => open(true);
+  A['ct-nonum'] = () => { NONUM = !NONUM; show(); };
+  A['ct-tog'] = t => {
+    const i = +t.dataset.i; if (SEL.has(i)) SEL.delete(i); else SEL.add(i);
+    const on = SEL.has(i), ck = t.querySelector('.ct-ck'); if (ck) { ck.classList.toggle('on', on); ck.textContent = on ? '✓' : ''; }
+    const f = document.getElementById('ctFoot'); if (f) f.innerHTML = foot();
   };
-  A['ct-tog'] = t => { const i = +t.dataset.i; if (SEL.has(i)) SEL.delete(i); else SEL.add(i); refresh(); };
-  A['ct-all'] = () => { const q = Q.trim().toLowerCase(), dup = have(); LIST.forEach((c, i) => { if (!dup(c) && (!q || (c.name + ' ' + c.phone).toLowerCase().includes(q))) SEL.add(i); }); refresh(); };
-  A['ct-none'] = () => { SEL.clear(); refresh(); };
-  E.inputs['ct-q'] = el => { Q = el.value; refresh(); };
+  A['ct-all'] = () => { SHOWN.forEach(i => { if (!DUP(LIST[i])) SEL.add(i); }); refresh(true); };
+  A['ct-none'] = () => { SEL.clear(); refresh(true); };
+  E.inputs['ct-q'] = el => { Q = el.value; clearTimeout(_qt); _qt = setTimeout(() => refresh(), 140); };
   A['ct-import'] = () => {
-    const c = C(), dup = have(); let added = 0, skipped = 0, limit = false;
+    const c = C(); let added = 0, skipped = 0, limit = false;
+    const names = new Set(c.customers.map(z => z.name.trim().toLowerCase())), phones = new Set(c.customers.map(z => dg(z.phone)).filter(Boolean));
+    const dup = x => (x.name && names.has(x.name.trim().toLowerCase())) || (dg(x.phone) && phones.has(dg(x.phone)));
     [...SEL].sort((a, b) => a - b).forEach(i => {
       const x = LIST[i]; if (!x || dup(x)) { skipped++; return; }
       if (window.HisablyFreemium && !HisablyFreemium.canAdd('customers', c.customers.length).ok) { limit = true; return; }
       c.customers.push({ id: c.uid(), name: (x.name || x.phone).trim(), phone: x.phone || '', address: '', notes: '' }); added++;
-      dup(x); // later rows in the same import compare against the new list
+      if (x.name) names.add(x.name.trim().toLowerCase()); if (dg(x.phone)) phones.add(dg(x.phone));
     });
     c.persist(); c.closeModal(); c.render();
     c.toast(added + ' part' + (added === 1 ? 'y' : 'ies') + ' added' + (skipped ? ', ' + skipped + ' already there' : '') + (limit ? '. Free plan limit reached' : ''));
   };
-  ['pty-contacts', 'ct-tog', 'ct-all', 'ct-none', 'ct-import'].forEach(k => { E.perms[k] = 'parties'; });
+  ['pty-contacts', 'ct-tog', 'ct-all', 'ct-none', 'ct-import', 'ct-reload', 'ct-nonum'].forEach(k => { E.perms[k] = 'parties'; });
   const st = document.createElement('style');
   st.textContent = '.ct-bar{display:flex;gap:8px;margin-bottom:8px}.ct-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid #EEF1F6}.ct-row:active{background:#F4F6FA}.ct-dup{opacity:.5}.ct-ck{width:22px;height:22px;border:2px solid #B9C1D3;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex:none}.ct-ck.on{background:#2A5BD7;border-color:#2A5BD7}.ct-nm{display:flex;flex-direction:column;min-width:0}.ct-nm b{font-size:15px;color:#2F3347}.ct-nm span{font-size:12.5px;color:#7A8299}';
+  st.textContent += '.ct-count{font-size:12px;color:#8A93A3;margin:0 2px 6px}.ct-wait{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 20px 34px;text-align:center}.ct-wait small{color:#8A93A3}.ct-spin{width:30px;height:30px;border:3px solid #D6E9FC;border-top-color:#0A6FE0;border-radius:50%;animation:ctSpin .7s linear infinite}@keyframes ctSpin{to{transform:rotate(360deg)}}';
   document.head.appendChild(st);
 })();

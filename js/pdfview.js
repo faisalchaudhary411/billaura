@@ -36,13 +36,24 @@
     return loading;
   }
 
+  // While the viewer is open the phone's own page-zoom is switched off, so a pinch can only zoom the PDF (the page-zoom
+  // enlarged the fixed viewer and made its edges unreachable).
+  let vpMeta = null, vpOld = null;
+  function lockViewport() {
+    try { vpMeta = document.querySelector('meta[name=viewport]'); if (!vpMeta) return; vpOld = vpMeta.getAttribute('content'); vpMeta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'); } catch (e) {}
+  }
+  function unlockViewport() { try { if (vpMeta && vpOld != null) vpMeta.setAttribute('content', vpOld); } catch (e) {} vpMeta = null; vpOld = null; }
+
   let pushed = false, onPopRef = null;
   function close(fromPop) {
     const el = document.getElementById('baPdfView');
     if (el) el.remove();
     if (onPopRef) { window.removeEventListener('popstate', onPopRef); onPopRef = null; }
     if (pushed) { pushed = false; if (!fromPop) { try { history.back(); } catch (e) {} } }
+    if (state && state.live) try { state.live.stop(); } catch (e) {}
+    if (state && state.pio) try { state.pio.disconnect(); } catch (e) {}
     if (state && state.url) try { URL.revokeObjectURL(state.url); } catch (e) {}
+    unlockViewport();
     state = null;
   }
 
@@ -56,10 +67,15 @@
     if (zlab) zlab.textContent = Math.round((state.zoom || 1) * 100) + '%';
   }
 
-  async function renderPages(host, pdf, zoom) {
+  // Pages are laid out at their exact size straight away (so scrolling and zoom-scroll restore always work) and each
+  // canvas is only drawn while it is near the screen; far pages are released. The canvas resolution is capped so a
+  // 4x zoom can never ask the phone for a gigantic bitmap (that is what made zoomed pages blank / cut off).
+  const MAXPX = 4.2e6;
+  async function renderPages(host, pdf, zoom, body) {
     host.innerHTML = '';
     const n = pdf.numPages;
-    const w = Math.max(280, (host.clientWidth || window.innerWidth || 360) - 32);
+    const w = Math.max(280, (body.clientWidth || window.innerWidth || 360) - 24);
+    const cards = [];
     for (let i = 1; i <= n; i++) {
       const page = await pdf.getPage(i);
       const base = page.getViewport({ scale: 1 });
@@ -69,18 +85,35 @@
       const wrap = document.createElement('div');
       wrap.className = 'bpv-pagecard';
       wrap.dataset.page = String(i);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const vpx = page.getViewport({ scale: scale * dpr });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(vpx.width);
-      canvas.height = Math.floor(vpx.height);
-      canvas.style.width = Math.floor(vp.width) + 'px';
-      canvas.style.height = Math.floor(vp.height) + 'px';
       wrap.style.width = Math.floor(vp.width) + 'px';
-      wrap.appendChild(canvas);
+      wrap.style.height = Math.floor(vp.height) + 'px';
       host.appendChild(wrap);
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vpx }).promise;
+      cards.push({ wrap: wrap, page: page, scale: scale, vp: vp, canvas: null, busy: false });
     }
+    const draw = async function (c) {
+      if (c.canvas || c.busy) return;
+      c.busy = true;
+      try {
+        let d = Math.min(2, window.devicePixelRatio || 1);
+        d = Math.max(1, Math.min(d, Math.sqrt(MAXPX / Math.max(1, c.vp.width * c.vp.height))));
+        const vpx = c.page.getViewport({ scale: c.scale * d });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(vpx.width); canvas.height = Math.floor(vpx.height);
+        canvas.style.width = Math.floor(c.vp.width) + 'px'; canvas.style.height = Math.floor(c.vp.height) + 'px';
+        await c.page.render({ canvasContext: canvas.getContext('2d'), viewport: vpx }).promise;
+        if (c.dead) return;
+        c.wrap.appendChild(canvas); c.canvas = canvas;
+      } catch (e) {} finally { c.busy = false; }
+    };
+    const drop = function (c) { if (c.canvas) { try { c.canvas.width = 0; c.canvas.height = 0; c.canvas.remove(); } catch (e) {} c.canvas = null; } };
+    let io = null;
+    if ('IntersectionObserver' in window) {
+      io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { const c = cards[(+en.target.dataset.page || 1) - 1]; if (!c) return; if (en.isIntersecting) draw(c); else drop(c); });
+      }, { root: body, rootMargin: '900px 0px' });
+      cards.forEach(function (c) { io.observe(c.wrap); });
+    } else { for (const c of cards) await draw(c); }
+    return { cards: cards, stop: function () { cards.forEach(function (c) { c.dead = true; drop(c); }); if (io) io.disconnect(); } };
   }
 
   async function show(blob, name) {
@@ -109,29 +142,29 @@
         '<button type="button" class="bpv-cta" data-bpv="share">' + ICO.share + '<span>Share</span></button>' +
       '</footer>';
     document.body.appendChild(el);
+    lockViewport();
     setChrome(el);
     const body = el.querySelector('#bpvBody'), pages = el.querySelector('#bpvPages');
 
+    let live = null;
     const paint = async function () {
+      if (live) { live.stop(); live = null; }
       pages.innerHTML = '<div class="bpv-loading"><div class="bpv-spin"></div><span>Rendering…</span></div>';
       try {
-        await renderPages(pages, state.doc, state.zoom);
+        live = await renderPages(pages, state.doc, state.zoom, body);
+        state.live = live;
         setChrome(el);
-        const cards = pages.querySelectorAll('.bpv-pagecard');
-        if (cards.length && 'IntersectionObserver' in window) {
+        if ('IntersectionObserver' in window) {
+          if (state.pio) state.pio.disconnect();
           const io = new IntersectionObserver(function (entries) {
             let best = null, br = 0;
             entries.forEach(function (en) {
-              if (en.isIntersecting && en.intersectionRatio >= br) {
-                br = en.intersectionRatio; best = en.target;
-              }
+              if (en.isIntersecting && en.intersectionRatio >= br) { br = en.intersectionRatio; best = en.target; }
             });
-            if (best && state) {
-              state.page = +best.dataset.page || 1;
-              setChrome(el);
-            }
+            if (best && state) { state.page = +best.dataset.page || 1; setChrome(el); }
           }, { root: body, threshold: [0.35, 0.55, 0.75] });
-          cards.forEach(function (c) { io.observe(c); });
+          live.cards.forEach(function (c) { io.observe(c.wrap); });
+          state.pio = io;
         }
       } catch (e) {
         pages.innerHTML = '<div class="bpv-loading"><span>Could not show this PDF</span></div>';
@@ -146,7 +179,7 @@
     const td = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     async function commit(r, cx, cy) {
       const oldZ = state.zoom, newZ = clampZ(Math.round(oldZ * r * 100) / 100);
-      pages.style.transform = ''; pages.style.transformOrigin = '';
+      pages.style.transform = ''; pages.style.transformOrigin = ''; pages.style.willChange = '';
       if (Math.abs(newZ - oldZ) < 0.01) return;
       const sl = body.scrollLeft, st = body.scrollTop, k = newZ / oldZ;
       state.zoom = newZ; setChrome(el);
@@ -158,6 +191,7 @@
         const rc = body.getBoundingClientRect(), t = e.touches;
         g = { d0: td(t), z0: state.zoom, cx: (t[0].clientX + t[1].clientX) / 2 - rc.left, cy: (t[0].clientY + t[1].clientY) / 2 - rc.top };
         ratio = 1;
+        pages.style.willChange = 'transform';
         pages.style.transformOrigin = (g.cx + body.scrollLeft) + 'px ' + (g.cy + body.scrollTop) + 'px';
       }
     }, { passive: true });
@@ -257,13 +291,14 @@
       '.bpv-title{font-size:15px;font-weight:700;color:#111827;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}',
       '.bpv-page{font-size:12px;font-weight:500;color:#8A93A3;line-height:1.2}',
 
-      '.bpv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 12px 20px;touch-action:pan-x pan-y;',
-      '.bpv-pages{width:max-content;min-width:100%;will-change:transform}',
-      '.bpv-hint{font-size:11px;color:#8A93A3;margin-left:4px}',
+      '.bpv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 12px 20px;touch-action:pan-x pan-y;',
       'background:linear-gradient(180deg,#EEF1F6 0%,#F4F6FA 40%)}',
-      '.bpv-pagecard{background:#fff;border-radius:10px;overflow:hidden;margin:0 auto 14px;',
+      '#baPdfView{touch-action:pan-x pan-y}',
+      '.bpv-pages{display:flex;flex-direction:column;align-items:center;width:max-content;min-width:100%}',
+      '.bpv-hint{font-size:11px;color:#8A93A3;margin-left:4px}',
+      '.bpv-pagecard{background:#fff;border-radius:10px;overflow:hidden;margin:0 0 14px;flex:none;position:relative;',
       'box-shadow:0 2px 8px rgba(15,23,42,.08),0 0 0 1px rgba(15,23,42,.04);',
-      'width:fit-content}',
+      '}',
       '.bpv-pagecard canvas{display:block;vertical-align:top}',
 
       '.bpv-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;',

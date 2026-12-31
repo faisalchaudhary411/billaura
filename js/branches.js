@@ -44,6 +44,20 @@
     const b = curId(); if (b === 'main') return;
     const o = (bs()[p.id] = bs()[p.id] || {}); o[b] = Math.max(0, r2((Number(o[b]) || 0) + delta));
   };
+  // ---------- branch scope for reports / statements / registers: when branches are on, everything shows the CURRENT branch ----------
+  E.brActive = () => active();
+  E.brList = l => { if (!active()) return l; const b = curId(); return (l || []).filter(d => brOf(d) === b); };
+  E.brExp = l => { if (!active()) return l; const b = curId(), mp = obj('expBranch'); return (l || []).filter(e => (mp[e.id] || 'main') === b); };
+  E.brMoves = l => {
+    if (!active()) return l; const b = curId(), c = C(), mp = {};
+    (c.invoices || []).forEach(d => { mp[d.number] = brOf(d); }); (c.purchases || []).forEach(d => { mp[d.number] = brOf(d); });
+    return (l || []).filter(m => {
+      if (m && m.branchId) return m.branchId === b;
+      const toks = String((m && m.note) || '').match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-\d+/g) || [];
+      for (const t of toks) if (mp[t]) return mp[t] === b;
+      return b === 'main';   // manual stock changes that were never stamped belong to the main branch
+    });
+  };
   E.priceOf = p => { if (active()) { const v = ((obj('bprice')[curId()] || {})[p.id]); if (v != null && v !== '') return Number(v) || 0; } return Number(p.price) || 0; };
 
   // ---------- switcher ----------
@@ -59,7 +73,7 @@
       'balance-sheet', 'payments-in', 'payments-out', 'daybook-detail', 'cash-in-hand', 'stk-list', 'stk-daily',
       'stk-item', 'stk-sheet', 'bill-pnl', 'banks', 'customers', 'suppliers'
     ];
-    if (!showOn.includes(view)) return;
+    if (!showOn.includes(view) && !/^rep-/.test(view) && view !== 'stk-stmt' && view !== 'reports') return;
     const root = el.content.firstElementChild || el.content;
     if (!root || root.querySelector('.br-bar')) return;
     const d = document.createElement('div'); d.className = 'br-bar'; d.innerHTML = chip();
@@ -164,12 +178,13 @@
     }
   };
   A['tr-f'] = t => { TF.f = t.dataset.v; H().redraw(); };
-  A['tr-new'] = () => { T = { fromId: curId(), toId: allBranches().find(b => b.id !== curId()).id, note: '', lines: [] }; H().go('transfer-new'); };
+  A['tr-new'] = () => { const other = allBranches().find(b => b.id !== curId()); if (!other) { C().toast('Add another branch first'); return; } T = { fromId: curId(), toId: other.id, note: '', lines: [] }; H().go('transfer-new'); };
   E.perms['tr-new'] = 'items_edit'; E.perms['tr-send'] = 'items_edit'; E.perms['tr-recv-ok'] = 'items_edit';
   E.views['transfer-new'] = {
     title: 'New Transfer', perm: 'items_edit',
     html() {
       if (!T) A['tr-new']();
+      if (!T) return '<div class="fade-in" style="padding:28px 16px;text-align:center"><div class="text-secondary" style="margin-bottom:14px">Add a second branch to transfer stock between branches.</div><button class="btn btn-primary" data-action="set-view" data-view="branches">Open Branches</button></div>';
       const bl = allBranches(), lock = lockedTo();
       return `<div class="fade-in" style="padding:12px 16px 100px"><div class="doc-card"><div class="form-row"><div class="form-group"><label class="form-label">From</label><select class="form-select" data-ch="tr-from" ${lock ? 'disabled' : ''}>${bl.map(b => `<option value="${b.id}"${T.fromId === b.id ? ' selected' : ''}>${h(b.name)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">To</label><select class="form-select" data-ch="tr-to">${bl.filter(b => b.id !== T.fromId).map(b => `<option value="${b.id}"${T.toId === b.id ? ' selected' : ''}>${h(b.name)}</option>`).join('')}</select></div></div></div>
         <div class="doc-card"><div class="doc-label">Items</div><input class="search-input" data-in="trf-q" type="search" placeholder="Search item to send…" id="trQ" autocomplete="off"><div id="trRes"></div><div id="trLines">${trLines()}</div></div>

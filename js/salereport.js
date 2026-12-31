@@ -30,7 +30,7 @@
 
   function rows() {
     const c = C(), [f, t] = range(), out = [];
-    c.invoices.forEach(i => {
+    E.brList(c.invoices).forEach(i => {
       const sg = c.docSign(i); if (!sg) return;               // estimates / quotations are not sales
       if ((sg < 0 && R.type === 'sale') || (sg > 0 && R.type === 'cr')) return;
       const d = String(i.date || '').slice(0, 10); if (d < f || d > t) return;

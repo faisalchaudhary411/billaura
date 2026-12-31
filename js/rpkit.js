@@ -31,7 +31,10 @@
 
   // ---------- A4 pages ----------
   const ROWS = 26;
+  // when branches are on, every report / statement says which branch it is for
+  const brSub = m => { try { if (E.brActive && E.brActive() && !m._br) { m._br = 1; m.subtitle = (m.subtitle || []).concat('Branch: ' + E.brName()); } } catch (e) {} return m; };
   function pagesHTML(m) {
+    brSub(m);
     const s = C().settings, col = s.invoiceColor || '#2A5BD7', biz = s.businessName || 'My Business', W = 794, H = 1123;
     // flat list of lines so groups and rows paginate together
     const lines = [];
@@ -78,6 +81,7 @@ td.l{text-align:left}td.c{text-align:center}td.r{text-align:right}tr.g td{backgr
   }
   const loadXlsx = () => new Promise((res, rej) => { if (window.XLSX) return res(); const s = document.createElement('script'); s.src = 'js/xlsx.mini.min.js'; s.onload = res; s.onerror = () => rej(new Error('Excel tool could not load - connect to the internet once')); document.head.appendChild(s); });
   async function xlsBlob(m) {
+    brSub(m);
     await loadXlsx();
     const s = C().settings, aoa = [[(s.businessName || 'Billaura') + ' - ' + m.title]];
     if (m.subtitle && m.subtitle.length) aoa.push([m.subtitle.join('  |  ')]);

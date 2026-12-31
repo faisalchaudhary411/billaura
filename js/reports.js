@@ -31,8 +31,8 @@
   const def = (key, o) => { D[key] = Object.assign({ key, period: true, tabs: [], defaults: {}, perm: 'reports' }, o); };
 
   // ------------------------------------------------------------------ data helpers
-  const salesIn = (f, t) => C().invoices.filter(i => sign(i) !== 0 && day(i.date) >= f && day(i.date) <= t);
-  const pursIn = (f, t) => C().purchases.filter(p => day(p.date) >= f && day(p.date) <= t);
+  const salesIn = (f, t) => E.brList(C().invoices).filter(i => sign(i) !== 0 && day(i.date) >= f && day(i.date) <= t);
+  const pursIn = (f, t) => E.brList(C().purchases).filter(p => day(p.date) >= f && day(p.date) <= t);
   const lineTot = it => (Number(it.price) || 0) * (Number(it.qty) || 0);
   const lineCost = it => { const c = it.cost != null ? Number(it.cost) : (prodOf(it.productId) || {}).cost; return (Number(c) || 0) * (Number(it.qty) || 0); };
   const due = x => Math.max(0, r2((x.total || 0) - (x.paidAmount || 0)));
@@ -40,13 +40,13 @@
   // every money event (used by Day Book and All Transactions)
   function events(f, t) {
     const out = [], P = C();
-    P.invoices.forEach(i => {
+    E.brList(P.invoices).forEach(i => {
       const g = sign(i), d = day(i.date); if (d < f || d > t) return;
       if (g === 0) out.push({ d, date: i.date, ref: i.number, party: i.customerName || 'Walk-in', type: 'Estimate', total: i.total || 0, bal: 0 });
       else out.push({ d, date: i.date, ref: i.number, party: i.customerName || 'Walk-in', type: g > 0 ? 'Sale' : 'Credit Note', total: i.total || 0, bal: due(i), pay: (i.meta && i.meta.paymentMode) || '' });
     });
-    P.purchases.forEach(p => { const d = day(p.date); if (d < f || d > t) return; out.push({ d, date: p.date, ref: p.number, party: p.supplierName || '', type: 'Purchase', total: p.total || 0, bal: due(p) }); });
-    P.expenses.forEach(e => { const d = day(e.date); if (d < f || d > t) return; out.push({ d, date: e.date, ref: '', party: e.title || e.category || '', type: 'Expense', total: e.amount || 0, out: e.amount || 0, pay: 'Cash' }); });
+    E.brList(P.purchases).forEach(p => { const d = day(p.date); if (d < f || d > t) return; out.push({ d, date: p.date, ref: p.number, party: p.supplierName || '', type: 'Purchase', total: p.total || 0, bal: due(p) }); });
+    E.brExp(P.expenses).forEach(e => { const d = day(e.date); if (d < f || d > t) return; out.push({ d, date: e.date, ref: '', party: e.title || e.category || '', type: 'Expense', total: e.amount || 0, out: e.amount || 0, pay: 'Cash' }); });
     P.cashEntries().forEach(c => {
       const d = day(c.date); if (d < f || d > t || /^Expense/.test(c.text || '')) return;
       const tx = c.text || '', ty = c.dir === 'in' ? 'Payment-In' : 'Payment-Out';
@@ -75,11 +75,11 @@
     defaults: { type: 'both', status: 'active', repeat: 'all', party: '', pay: 'all', cat: '', item: '' },
     build(R, f, t) {
       const inR = i => { const d = day(i.date); return d >= f && d <= t && i.docType !== 'estimate'; };
-      let docs = C().invoices.filter(i => inR(i) && has(i.customerName || 'Walk-in Customer', R.party));
+      let docs = E.brList(C().invoices).filter(i => inR(i) && has(i.customerName || 'Walk-in Customer', R.party));
       docs = docs.filter(i => R.status === 'all' || (R.status === 'cancelled') === isCx(i));
       docs = docs.filter(i => R.type === 'both' || (R.type === 'sale') === (i.docType !== 'return'));
       // repeat customers are counted over the active sales of the period for the same party
-      const cnt = {}; C().invoices.filter(i => inR(i) && !isCx(i) && i.docType !== 'return').forEach(i => { const k = lc(i.customerId || i.customerName || 'walk-in customer'); cnt[k] = (cnt[k] || 0) + 1; });
+      const cnt = {}; E.brList(C().invoices).filter(i => inR(i) && !isCx(i) && i.docType !== 'return').forEach(i => { const k = lc(i.customerId || i.customerName || 'walk-in customer'); cnt[k] = (cnt[k] || 0) + 1; });
       const kOf = i => lc(i.customerId || i.customerName || 'walk-in customer');
       if (R.repeat === 'repeat') docs = docs.filter(i => (cnt[kOf(i)] || 0) > 1);
       if (R.repeat === 'first') docs = docs.filter(i => (cnt[kOf(i)] || 0) === 1);
@@ -161,7 +161,7 @@
       let sale = 0, ret = 0, cogs = 0;
       sales.forEach(i => { const g = sign(i); if (g > 0) sale += i.total || 0; else ret += i.total || 0; cogs += g * (i.items || []).reduce((s, it) => s + lineCost(it), 0); });
       const purchase = pursIn(f, t).reduce((s, p) => s + (p.total || 0), 0);
-      const ex = {}; P.expenses.filter(e => day(e.date) >= f && day(e.date) <= t).forEach(e => { const k = e.category || e.title || 'Other'; ex[k] = (ex[k] || 0) + (e.amount || 0); });
+      const ex = {}; E.brExp(P.expenses).filter(e => day(e.date) >= f && day(e.date) <= t).forEach(e => { const k = e.category || e.title || 'Other'; ex[k] = (ex[k] || 0) + (e.amount || 0); });
       const exTot = Object.values(ex).reduce((s, v) => s + v, 0);
       const oi = (P.otherIncome || []).filter(x => day(x.date) >= f && day(x.date) <= t).reduce((s, x) => s + (Number(x.amount) || 0), 0);
       const net = sale - ret, gross = net - cogs, np = gross + oi - exTot;
@@ -204,7 +204,7 @@
     build(R, f, t) {
       const q = lc(R.party).trim(); if (!q) return { need: 'Pick a party in Filters to see its statement.', cols: [{ t: 'Date', k: 'date' }], rows: [], summary: [] };
       const cs = C().customers, c = cs.find(x => lc(x.name) === q) || cs.find(x => lc(x.name).includes(q));
-      const pur = C().purchases.filter(p => lc(p.supplierName) === q || (c && lc(p.supplierName) === lc(c.name)));
+      const pur = E.brList(C().purchases).filter(p => lc(p.supplierName) === q || (c && lc(p.supplierName) === lc(c.name)));
       if (!c && !pur.length) return { need: 'No party found with that name.', cols: [{ t: 'Date', k: 'date' }], rows: [], summary: [] };
       let rows = c ? C().customerLedger(c).map(r => ({ d: day(r.date), text: r.text, debit: r.debit || 0, credit: r.credit || 0 })) : [];
       pur.forEach(p => { rows.push({ d: day(p.date), text: 'Purchase ' + p.number, debit: 0, credit: p.total || 0 }); if ((p.paidAmount || 0) > 0) rows.push({ d: day(p.date), text: 'Paid for ' + p.number, debit: p.paidAmount, credit: 0 }); });
@@ -316,7 +316,7 @@
   const stockOn = asof => {
     const out = new Map(), md = E.moveDateFn ? E.moveDateFn() : (m => m.date);
     C().products.forEach(p => out.set(p.id, Number(p.stock) || 0));
-    C().stockMovements.forEach(m => {
+    E.brMoves(C().stockMovements).forEach(m => {
       if (!m || !out.has(m.productId)) return;
       const k = day(md(m)); if (!(k > asof)) return;
       const both = m.innQty != null || m.outQty != null, t = String(m.type || '').toLowerCase();
@@ -415,12 +415,12 @@
   });
 
   // ---- expenses
-  const expCats = () => [['', 'All categories']].concat([...new Set(C().expenses.map(e => e.category || e.title || 'Other'))].sort().map(c => [c, c]));
+  const expCats = () => [['', 'All categories']].concat([...new Set(E.brExp(C().expenses).map(e => e.category || e.title || 'Other'))].sort().map(c => [c, c]));
   def('exp', {
     title: 'Expense Transaction Report', group: 'Expense',
     tabs: [{ k: 'cat', label: 'Expense Category', opts: expCats }], defaults: { cat: '' },
     build(R, f, t) {
-      const r = C().expenses.filter(e => day(e.date) >= f && day(e.date) <= t && (!R.cat || (e.category || e.title || 'Other') === R.cat)).sort((a, b) => day(a.date) < day(b.date) ? 1 : -1);
+      const r = E.brExp(C().expenses).filter(e => day(e.date) >= f && day(e.date) <= t && (!R.cat || (e.category || e.title || 'Other') === R.cat)).sort((a, b) => day(a.date) < day(b.date) ? 1 : -1);
       return {
         summary: [{ l: 'No of Txns', v: String(r.length) }, { l: 'Total Expense', v: cur() + ' ' + m(r.reduce((s, e) => s + (e.amount || 0), 0)) }],
         cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Category', k: 'txt', w: 110 }, { t: 'Details', k: 'txt' }, { t: 'Amount', k: 'money', sum: 1 }],
@@ -431,7 +431,7 @@
   def('expcat', {
     title: 'Expense Category Report', group: 'Expense',
     build(R, f, t) {
-      const o = {}; C().expenses.filter(e => day(e.date) >= f && day(e.date) <= t).forEach(e => { const k = e.category || e.title || 'Other'; const a = o[k] = o[k] || { n: 0, v: 0 }; a.n++; a.v += e.amount || 0; });
+      const o = {}; E.brExp(C().expenses).filter(e => day(e.date) >= f && day(e.date) <= t).forEach(e => { const k = e.category || e.title || 'Other'; const a = o[k] = o[k] || { n: 0, v: 0 }; a.n++; a.v += e.amount || 0; });
       const ks = Object.keys(o).sort((a, b) => o[b].v - o[a].v);
       return {
         summary: [{ l: 'Categories', v: String(ks.length) }, { l: 'Total Expense', v: cur() + ' ' + m(ks.reduce((s, k) => s + o[k].v, 0)) }],
@@ -544,7 +544,7 @@
     title: 'Reports', perm: 'reports',
     html: () => {
       const P = C(), nt = P.netTotals(), ex = P.expenses.reduce((s, e) => s + (e.amount || 0), 0), profit = nt.revenue - nt.cogs - ex;
-      const top = (() => { const o = {}; P.invoices.forEach(i => { const g = sign(i); if (g) (i.items || []).forEach(it => { o[it.name] = (o[it.name] || 0) + g * (Number(it.qty) || 0); }); }); return Object.entries(o).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5); })();
+      const top = (() => { const o = {}; E.brList(P.invoices).forEach(i => { const g = sign(i); if (g) (i.items || []).forEach(it => { o[it.name] = (o[it.name] || 0) + g * (Number(it.qty) || 0); }); }); return Object.entries(o).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5); })();
       const card = (l, v, cls) => `<div class="list-row" style="cursor:default"><div class="list-row-left"><div class="list-row-label">${l}</div></div><div class="list-row-right font-semibold ${cls || ''}">${cur()} ${m(v)}</div></div>`;
       return `<div class="fade-in"><div class="list-group">${card('Total Sales', nt.revenue, 'text-success')}${card('Net Profit', profit, profit >= 0 ? 'text-success' : 'text-danger')}${card('To Collect', nt.receivable, 'text-success')}</div>
         <div class="rp-hint">Every report has a period, filters, preview, PDF and Excel.</div>

@@ -51,7 +51,7 @@
 
     // 1) stock movements: replay balances backwards from the current stock so Opening/Closing are exact
     const perProd = new Map(), mdate = E.moveDateFn ? E.moveDateFn() : (m => m.date);
-    (c.stockMovements || []).forEach((m, idx) => {
+    E.brMoves(c.stockMovements || []).forEach((m, idx) => {
       if (!m || !m.productId) return;
       const both = m.innQty != null || m.outQty != null;
       const inn = both ? (Number(m.innQty) || 0) : (dirOf(m) === 'in' ? Math.abs(Number(m.qty) || 0) : 0);
@@ -79,7 +79,7 @@
 
     // 2) sales / returns of the day (invoices from every page: Add Items, POS, challan, gate pass ...)
     let discounts = 0, invCount = 0, retCount = 0, billTotal = 0, noCostItems = 0;
-    (c.invoices || []).forEach(inv => {
+    E.brList(c.invoices || []).forEach(inv => {
       if (!inv || !inR(key(inv.date))) return;
       const t = inv.docType || 'sale';
       if (t === 'estimate') return;
@@ -95,7 +95,7 @@
 
     // 3) purchases of the day (amount only; stock comes from the movements above)
     let buyTotal = 0;
-    (c.purchases || []).forEach(pu => {
+    E.brList(c.purchases || []).forEach(pu => {
       if (!pu || !inR(key(pu.date))) return;
       (pu.items || []).forEach(it => {
         const qty = Number(it.qty) || 0, price = Number(it.price) || 0, r = rowFor(it.productId, it.name);
@@ -109,7 +109,7 @@
       return Object.assign(r, { sale, costNet: cost, profit: r2(sale - cost), net: r3(r.sold - r.retQty) });
     });
     const sum = list.reduce((s, r) => ({ sale: s.sale + r.sale, cost: s.cost + r.costNet, sold: s.sold + r.sold - r.retQty, inn: s.inn + r.inn, out: s.out + r.out }), { sale: 0, cost: 0, sold: 0, inn: 0, out: 0 });
-    let expenses = 0; (c.expenses || []).forEach(e => { if (e && inR(key(e.date))) expenses += Number(e.amount) || 0; });
+    let expenses = 0; E.brExp(c.expenses || []).forEach(e => { if (e && inR(key(e.date))) expenses += Number(e.amount) || 0; });
     const gross = r2(sum.sale - sum.cost);
     return { day, to, label: day === to ? nice(day) : nice(day) + '  to  ' + nice(to), list, sale: r2(sum.sale), cost: r2(sum.cost), gross, discounts: r2(discounts), netProfit: r2(gross - discounts), expenses: r2(expenses), afterExp: r2(gross - discounts - expenses),
       qtySold: r3(sum.sold), qtyIn: r3(sum.inn), qtyOut: r3(sum.out), items: list.length, invCount, retCount, billTotal: r2(billTotal), buyTotal: r2(buyTotal), noCostItems };

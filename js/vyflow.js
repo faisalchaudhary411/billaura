@@ -206,7 +206,7 @@
     const el = document.getElementById('vyAdd');
     if (el) el.remove();
     const had = !!OV; OV = null;
-    if (had && viaUi) { selfBack = true; setTimeout(() => { selfBack = false; }, 700); try { history.back(); } catch (e) { selfBack = false; } }
+    if (had && viaUi && history.state && history.state.vy) { selfBack = true; setTimeout(() => { selfBack = false; }, 700); try { history.back(); } catch (e) { selfBack = false; } }
   }
   const prevPop = E.drawerPop;
   E.drawerPop = (st, curView) => {
@@ -218,6 +218,7 @@
   const COMMON_UNITS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'dozen', 'set', 'pair', 'bag', 'bottle', 'carton', 'meter', 'ft', 'sq ft', 'roll', 'tray'];
   const unitOpts = ctx => { const u = new Set(COMMON_UNITS); (ctx.products || []).forEach(p => { if (p.unit) u.add(p.unit); }); return [...u].map(x => `<option value="${h(x)}">`).join(''); };
   E.vyOpenAdd = function (ctx, idx) {
+    if (document.getElementById('vyAdd')) return;   // a double tap must not stack a second screen (and a second history step)
     ovClose(false);
     const edit = Number.isInteger(idx) && ctx.lines[idx] ? ctx.lines[idx] : null;
     const word = ctx.isPur ? 'Purchase' : ctx.isRet ? 'Return' : ctx.isEst ? 'Estimate' : 'Sale';

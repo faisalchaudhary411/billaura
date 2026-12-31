@@ -47,6 +47,9 @@
   const LEGACY_FLAG = 'sb_legacy_reset_pending';    // v1 -> v2 id migration needs a clean cloud
   const CO_REG = 'billaura_co_reg_v1';              // list of companies on this device
   const CO_ACTIVE = 'billaura_co_active_v1';        // active company id ('main' = original keys)
+  const CO_DEL = 'billaura_co_deleted_v1';          // ids of companies the user deleted (so sync never brings them back)
+  const CO_PEND = 'billaura_co_pending_del_v1';     // the open company was deleted: its data is removed on the next start
+  const CO_WIPE = 'billaura_co_cloudwipe_v1';       // deleted companies whose cloud rows still have to be removed
   const askConfirm = (m, o) => BillauraUI.confirm(m, o);
   const askPrompt = (m, d, o) => BillauraUI.prompt(m, d, o);
   const askChoice = (m, l, o) => BillauraUI.choice(m, l, o);
@@ -73,6 +76,18 @@
       console.error('save failed', key, e);
     }
   }
+
+  function coDeletedIds() { const r = load(CO_DEL, []); return Array.isArray(r) ? r : []; }
+  // every per-company key is <base>__<companyId>
+  function coWipeLocal(id) {
+    try { const suf = '__' + id, rm = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.endsWith(suf)) rm.push(k); } rm.forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  }
+  function coFinishDelete(id) {
+    coWipeLocal(id);
+    const reg = load(CO_REG, null); if (Array.isArray(reg)) save(CO_REG, reg.filter(c => c && c.id !== id));
+    const d = coDeletedIds(); if (!d.includes(id)) { d.push(id); save(CO_DEL, d); }
+  }
+  try { const _p = localStorage.getItem(CO_PEND); if (_p) { coFinishDelete(_p); localStorage.removeItem(CO_PEND); } } catch (e) {}
 
   // Multi-company: 'main' keeps the original storage keys (backward compatible).
   // Extra companies store data under key + '__' + companyId.
@@ -400,14 +415,15 @@
   }
   function coRegistryMerged(remoteReg) {
     const out = new Map();
-    (Array.isArray(remoteReg) ? remoteReg : []).forEach(c => { if (c && c.id) out.set(c.id, { id: c.id, name: String(c.name || 'Company'), created: c.created || '' }); });
+    const gone = new Set(coDeletedIds());
+    (Array.isArray(remoteReg) ? remoteReg : []).forEach(c => { if (c && c.id && !gone.has(c.id)) out.set(c.id, { id: c.id, name: String(c.name || 'Company'), created: c.created || '' }); });
     coList().forEach(c => out.set(c.id, { id: c.id, name: c.name, created: c.created || (out.get(c.id) || {}).created || '' }));
     return [...out.values()];
   }
   function coRegistryDiffers(remoteReg) {
     const rr = new Map((Array.isArray(remoteReg) ? remoteReg : []).filter(c => c && c.id).map(c => [c.id, c]));
     const aid = activeCoId();
-    return coList().some(c => !rr.has(c.id) || (c.id === aid && rr.get(c.id).name !== c.name));
+    return coList().some(c => !rr.has(c.id) || (c.id === aid && rr.get(c.id).name !== c.name)) || coDeletedIds().some(id => rr.has(id));
   }
   // Companies created on another phone show up here (tap one to open its books)
   function coAdoptRegistry(remoteReg) {
@@ -415,7 +431,7 @@
     const reg = coList(), have = new Set(reg.map(c => c.id)), aid = activeCoId();
     let ch = false;
     remoteReg.forEach(c => {
-      if (!c || !c.id || have.has(c.id) || reg.length >= 10) return;
+      if (!c || !c.id || have.has(c.id) || reg.length >= 10 || coDeletedIds().includes(c.id)) return;
       reg.push({ id: c.id, name: String(c.name || 'Company'), created: c.created || '' }); have.add(c.id); ch = true;
     });
     reg.forEach(c => { const r = remoteReg.find(x => x && x.id === c.id); if (r && c.id !== aid && r.name && r.name !== c.name) { c.name = String(r.name); ch = true; } });
@@ -426,6 +442,7 @@
     const rs = (remoteS && typeof remoteS === 'object') ? remoteS : {};
     const aid = activeCoId(), reg = coRegistryMerged(rs.coRegistry);
     const cs = Object.assign({}, rs.coSettings || {});
+    coDeletedIds().forEach(id => { delete cs[id]; });
     if (aid === 'main') return Object.assign(coStripSettings(settings), { coSettings: cs, coRegistry: reg });
     cs[aid] = coStripSettings(settings);
     return Object.assign({}, rs, { coSettings: cs, coRegistry: reg });
@@ -718,6 +735,8 @@
     closeModal();
     // Trending/Modern have no separate Menu page (the drawer is the menu): never show the old one
     if (view === 'more' && document.documentElement.classList.contains('tr-on')) { view = 'home'; options = Object.assign({}, options, { replace: true }); }
+    // Trending/Modern: Items and Parties are tabs of Home (same look, same search) - never open the old Standard list pages
+    if ((view === 'products' || view === 'customers' || view === 'suppliers') && document.documentElement.classList.contains('tr-on') && window.BillauraExt && BillauraExt.trTab) { BillauraExt.trTab(view === 'products' ? 'items' : 'party'); view = 'home'; if (currentView === 'home') options = Object.assign({}, options, { replace: true }); }
     if (isStaff()) {
       const need = viewPerm(view, docCtx.type);
       if (need && !can(need)) { toast('Your role does not allow that'); if (view === 'create-invoice') docCtx = {}; view = 'home'; }
@@ -760,9 +779,12 @@
   }
 
   // ---------- Render Router ----------
+  let _lastRenderedView = null;
   function render() {
     try { applyNavPerms(); } catch (e) {}
     const content = $('#appContent');
+    // 'same' = redrawing the page already on screen (a tap, a search): no page-enter animation, so it never blinks
+    content.dataset.nav = _lastRenderedView === currentView ? 'same' : 'in'; _lastRenderedView = currentView;
     const title = $('#headerTitle');
     const right = $('#headerRight');
     right.innerHTML = '';
@@ -859,6 +881,7 @@
     if (_ev) { title.textContent = typeof _ev.title === 'function' ? _ev.title() : _ev.title; if (_ev.right) right.innerHTML = _ev.right(); content.innerHTML = _ev.html(); if (_ev.bind) { try { _ev.bind(); } catch (e) { console.error(e); } } }
     else (map[currentView] || map.home)();
     try { if (window.BillauraExt && BillauraExt.afterRender) BillauraExt.afterRender(currentView, { title, right, content }); } catch (e) { console.error(e); }
+    try { if (window.BillauraExt && BillauraExt.lazy) BillauraExt.lazy.flush(); } catch (e) {}
     const hdr = $('#appHeader');
     if (hdr) {
       hdr.classList.toggle('is-home', currentView === 'home');
@@ -2605,17 +2628,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     } else toast('Open New Invoice first');
   }
 
-  function viewCustomers() {
-    if (customers.length === 0) {
-      return emptyState('user', 'No customers yet', 'Save customer details for faster invoicing.', 'Add Customer', null, 'add-customer');
-    }
-    const sorted = [...customers].sort((a,b) => a.name.localeCompare(b.name));
-    return `<div class="fade-in">
-      <div class="search-wrap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="search" class="search-input" id="customerSearch" placeholder="Search customers..." />
-      </div>
-      <div class="list" id="customerList">${sorted.map(c => {
+  function customerRow(c) {
         const bal = customerBalance(c.id, c.name, c.phone);
         const dueHtml = bal.due > 0
           ? `<span class="list-item-badge badge-out">Due ${settings.currency} ${money(bal.due)}</span>`
@@ -2632,7 +2645,18 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
             <div class="list-item-price">${bal.total ? settings.currency + ' ' + money(bal.total) : '—'}</div>
           </div>
         </div>`;
-      }).join('')}</div>
+  }
+  function viewCustomers() {
+    if (customers.length === 0) {
+      return emptyState('user', 'No customers yet', 'Save customer details for faster invoicing.', 'Add Customer', null, 'add-customer');
+    }
+    const sorted = [...customers].sort((a,b) => a.name.localeCompare(b.name));
+    return `<div class="fade-in">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" class="search-input" id="customerSearch" placeholder="Search customers..." />
+      </div>
+      <div class="list" id="customerList">${BillauraExt.lazy.first(sorted, '#customerList', customerRow)}</div>
     </div>`;
   }
 
@@ -3374,6 +3398,18 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           ${brand('Business Logo', 'logoFile', 'logo', 'logoPreview', 'pick-logo', 'No logo')}
           ${brand('Company Stamp / Seal', 'stampFile', 'stamp', 'stampPreview', 'pick-stamp', 'No stamp')}
           ${brand('Payment QR (optional)', 'qrFile', 'paymentQr', 'qrPreview', 'pick-qr', 'No QR')}
+          <div style="font-weight:700;margin:18px 0 4px">Invoice header &amp; footer (Pro Banner theme)</div>
+          <div class="text-sm text-secondary" style="margin-bottom:8px">Upload your own banner pictures, or leave them empty and the theme builds a header and footer from the details below.</div>
+          ${brand('Header banner (wide picture)', 'hdrFile', 'hdrBanner', 'hdrPreview', 'pick-hdrbanner', 'No header banner')}
+          ${brand('Footer banner (optional)', 'ftrFile', 'ftrBanner', 'ftrPreview', 'pick-ftrbanner', 'No footer banner')}
+          ${fld('bpBankName', 'Bank name', settings.bankName)}
+          ${fld('bpBankTitle', 'Account title', settings.bankTitle)}
+          ${fld('bpBankAcct', 'Account no. / IBAN', settings.bankAccount)}
+          ${fld('bpWallets', 'EasyPaisa / JazzCash numbers', settings.walletNumbers)}
+          ${fld('bpWeb', 'Website', settings.website)}
+          ${fld('bpYt', 'YouTube', settings.youtube)}
+          ${fld('bpFb', 'Facebook', settings.facebook)}
+          ${fld('bpWa', 'WhatsApp', settings.whatsapp, 'tel')}
           <button class="btn btn-outline btn-block" style="margin-top:14px" data-action="open-theme">Invoice theme &amp; colours</button>
         </div>
       </div>
@@ -3503,6 +3539,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     let prev = '';
     try { prev = T.docHTML(inv, tplCtx(), {}); } catch (e) { console.error(e); }
     const orient = T.optsFrom(settings, {}).template === 'landscape';
+    const PD = T.pageDims ? T.pageDims(settings) : [794, 1123], PFIT = Math.min(1, (Math.min(window.innerWidth, 520) - 34) / PD[0]);
     return `<div class="fade-in">
       <div class="section-title">Invoice themes</div>
       <div class="tpl-strip">${T.INVOICE_TEMPLATES.map(t => `<button class="tpl-card ${cur===t.id?'active':''}" data-action="set-inv-template" data-value="${t.id}"><span class="tpl-mini tpl-${t.id}" style="--c:${col}"><i></i><i></i><i></i><i></i></span><span class="tpl-name">${t.name}</span>${cur===t.id?'<span class="tpl-tick">✓</span>':''}</button>`).join('')}</div>
@@ -3515,7 +3552,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       <div class="section-title">Orientation</div>
       <div style="padding:0 16px">${seg('printOrientation','portrait',[['portrait','Portrait','set-orient'],['landscape','Landscape','set-orient']])}</div>
       <div class="section-title">Preview</div>
-      <div class="tpl-preview" style="height:${Math.round(1123*Math.min(1,(Math.min(window.innerWidth,520)-32)/794))}px"><iframe sandbox="allow-same-origin" scrolling="no" srcdoc="${escapeHtml(prev)}" style="width:794px;height:1123px;border:0;transform-origin:0 0;transform:scale(${Math.min(1, (Math.min(window.innerWidth,520)-32)/794).toFixed(3)});pointer-events:none"></iframe></div>
+      <div class="tpl-preview" data-w="${PD[0]}" data-h="${PD[1]}" style="height:${Math.round(PD[1] * PFIT)}px"><iframe sandbox="allow-same-origin" scrolling="no" srcdoc="${escapeHtml(prev)}" style="width:${PD[0]}px;height:${PD[1]}px;border:0;transform-origin:0 0;transform:scale(${PFIT.toFixed(3)});pointer-events:none"></iframe></div>
       <div style="padding:12px 16px 24px"><button class="btn btn-primary btn-block" data-action="preview-invoice-template">Print / Save as PDF preview</button></div>
     </div>`;
   }
@@ -5229,19 +5266,17 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     });
     if (!list.length) return '<div class="text-center text-secondary" style="padding:32px 0">No products found</div>';
     list.sort((a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name));
-    if (productCat) return list.map(listProduct).join('');
-    // "All": group under category headings
-    let html = '', last = null;
-    list.forEach(p => {
-      const cat = (p.category || '').trim() || 'Uncategorized';
-      if (cat !== last) {
-        const n = list.filter(x => ((x.category || '').trim() || 'Uncategorized') === cat).length;
-        html += `<div class="cat-heading">${escapeHtml(cat)} <span>${n}</span></div>`;
-        last = cat;
-      }
-      html += listProduct(p);
-    });
-    return html;
+    const LZ = BillauraExt.lazy;
+    if (productCat) return LZ ? LZ.first(list, '#productList', listProduct) : list.map(listProduct).join('');
+    // "All": group under category headings (counts worked out once, rows drawn as you scroll)
+    const counts = {}; list.forEach(p => { const k = (p.category || '').trim() || 'Uncategorized'; counts[k] = (counts[k] || 0) + 1; });
+    let last = null;
+    const rowFn = p => {
+      const cat = (p.category || '').trim() || 'Uncategorized'; let pre = '';
+      if (cat !== last) { pre = `<div class="cat-heading">${escapeHtml(cat)} <span>${counts[cat]}</span></div>`; last = cat; }
+      return pre + listProduct(p);
+    };
+    return LZ ? LZ.first(list, '#productList', rowFn) : list.map(rowFn).join('');
   }
 
   // ---------- Bulk tools: CSV export / import, bulk price change ----------
@@ -5634,7 +5669,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     fileInput.onchange = () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      resizeImageFile(file, key === 'signature' ? 400 : key === 'customCard' ? 1100 : 512, (dataUrl) => {
+      resizeImageFile(file, key === 'signature' ? 400 : key === 'customCard' ? 1100 : (key === 'hdrBanner' || key === 'ftrBanner') ? 1400 : 512, (dataUrl) => {
         settings[key] = dataUrl; if (key === 'customCard') settings.businessCardTpl = 'custom';
         const prev = document.getElementById(previewId);
         if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="${label}" />`;
@@ -5642,7 +5677,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         toast(label + ' uploaded');
         // refresh profile view previews without full navigation loss
         if (currentView === 'business-profile') render();
-      }, key === 'customCard');
+      }, key === 'customCard' || key === 'hdrBanner' || key === 'ftrBanner');
     };
     fileInput.click();
   }
@@ -6365,7 +6400,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         <div class="top"><div class="co-av">${escapeHtml(initials(nm))}</div>
         <div><div style="font-size:1.125rem;font-weight:600">${escapeHtml(nm)}</div>
         <div class="text-sm text-secondary" style="margin-top:6px">${isOn && lastWk != null ? 'Sales in last week: ' + lastWk : (isOn ? 'Current company' : 'Tap to open')}</div></div></div>
-        <div class="tags"><span class="co-tag">${c.id === 'main' ? 'Original' : 'Company'}</span>${isOn ? '<span class="co-tag on">Active</span>' : ''}</div></div>`;
+        <div class="tags"><span class="co-tag">${c.id === 'main' ? 'Original' : 'Company'}</span>${isOn ? '<span class="co-tag on">Active</span>' : ''}${c.id !== 'main' ? `<button class="co-del" data-action="co-delete" data-id="${escapeHtml(c.id)}" aria-label="Delete company">${ico('trash') || 'Delete'}<span>Delete</span></button>` : ''}</div></div>`;
     }).join('');
     return `<div class="fade-in" style="min-height:70vh"><div style="padding:12px 16px;color:#6F7589">${email ? 'Logged in with <b>' + escapeHtml(email) + '</b> · one cloud account, separate books per company' : 'Companies on this device — each has its own items, sales and parties'}</div>
       ${list}
@@ -6580,6 +6615,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         settings.businessDesc = ($('#bpDesc')||{}).value?.trim() || '';
         settings.currency = ($('#bpCurrency')||{}).value || 'PKR';
         settings.invoicePrefix = ($('#bpPrefix')||{}).value?.trim() || 'INV';
+        [['bpBankName', 'bankName'], ['bpBankTitle', 'bankTitle'], ['bpBankAcct', 'bankAccount'], ['bpWallets', 'walletNumbers'], ['bpWeb', 'website'], ['bpYt', 'youtube'], ['bpFb', 'facebook'], ['bpWa', 'whatsapp']].forEach(([id, k]) => { const el = $('#' + id); if (el) settings[k] = el.value.trim(); });
         // logo/signature/stamp/qr already on settings from pick actions
         persist();
         toast('Business profile saved');
@@ -7126,6 +7162,32 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         setTimeout(() => location.reload(), 350);
         break;
       }
+      case 'co-delete': {
+        const cid = t.dataset.id || activeCoId();
+        if (!cid || cid === 'main') { toast("The original company can't be deleted. To clear it use Settings > Erase all data."); break; }
+        const co = coList().find(c => c.id === cid); if (!co) { toast('Company not found'); break; }
+        persist();
+        const cnt = k => { const l = load(storageKeyForCo(cid, STORAGE[k]), []); return Array.isArray(l) ? l.length : 0; };
+        const signedIn = !!(window.HisablyCloud && HisablyCloud.ready() && HisablyCloud.getSession && HisablyCloud.getSession());
+        const typed = await askPrompt(`This permanently deletes "${co.name}": ${cnt('invoices')} invoices, ${cnt('products')} items and ${cnt('customers')} parties${signedIn ? ' - on this phone and in your cloud account' : ' on this phone'}. It cannot be undone.\n\nType DELETE to confirm.`, '', { title: 'Delete company', ok: 'Delete' });
+        if (typed == null) break;
+        if (String(typed).trim().toUpperCase() !== 'DELETE') { toast('Not deleted - type DELETE to confirm'); break; }
+        // tombstone first: from now on sync can't re-adopt it, whatever happens next
+        const dl = coDeletedIds(); if (!dl.includes(cid)) { dl.push(cid); save(CO_DEL, dl); }
+        let cloudDone = !signedIn;
+        if (signedIn && HisablyCloud.wipeCompany) { try { toast('Deleting…'); await HisablyCloud.wipeCompany(cid); cloudDone = true; } catch (e) { cloudDone = false; } }
+        if (!cloudDone && signedIn) { const w = load(CO_WIPE, []); if (!w.includes(cid)) { w.push(cid); save(CO_WIPE, w); } }
+        if (cid === activeCoId()) {
+          save(CO_ACTIVE, 'main'); try { localStorage.setItem(CO_PEND, cid); } catch (e) {}
+          toast('Company deleted');
+          setTimeout(() => location.reload(), 350);
+        } else {
+          coFinishDelete(cid);
+          toast(cloudDone ? 'Company deleted' : 'Deleted on this phone - the cloud copy is removed on the next sync');
+          render();
+        }
+        break;
+      }
       case 'switch-company': {
         const cid = t.dataset.id;
         if (!cid || cid === activeCoId()) break;
@@ -7570,6 +7632,10 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       case 'pick-signature': bindBrandFile('sigFile', 'signature', 'sigPreview', 'Signature'); break;
       case 'remove-signature': settings.signature = ''; persist(); toast('Signature removed'); if (currentView==='business-profile') render(); break;
       case 'pick-stamp': bindBrandFile('stampFile', 'stamp', 'stampPreview', 'Stamp'); break;
+      case 'pick-hdrbanner': bindBrandFile('hdrFile', 'hdrBanner', 'hdrPreview', 'Header banner'); break;
+      case 'pick-ftrbanner': bindBrandFile('ftrFile', 'ftrBanner', 'ftrPreview', 'Footer banner'); break;
+      case 'remove-hdrBanner': settings.hdrBanner = ''; persist(); toast('Header banner removed'); if (currentView==='business-profile') render(); break;
+      case 'remove-ftrBanner': settings.ftrBanner = ''; persist(); toast('Footer banner removed'); if (currentView==='business-profile') render(); break;
       case 'remove-stamp': settings.stamp = ''; persist(); toast('Stamp removed'); if (currentView==='business-profile') render(); break;
       case 'remove-qr': settings.paymentQr = ''; persist(); toast('QR removed'); if (currentView==='business-profile') render(); break;
       
@@ -7812,7 +7878,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     }
     if (e.target.id === 'productSearch') {
       const list = $('#productList');
-      if (list) list.innerHTML = productListHTML(e.target.value);
+      if (list) { list.innerHTML = productListHTML(e.target.value); BillauraExt.lazy.flush(); }
     }
     if (e.target.id === 'customerSearch') {
       const q = e.target.value.trim().toLowerCase();
@@ -7820,21 +7886,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
       ).sort((a,b) => a.name.localeCompare(b.name));
       const list = $('#customerList');
-      if (list) list.innerHTML = filtered.map(c => {
-        const bal = customerBalance(c.id, c.name, c.phone);
-        const dueHtml = bal.due > 0
-          ? `<span class="list-item-badge badge-out">Due ${settings.currency} ${money(bal.due)}</span>`
-          : (bal.total > 0 ? `<span class="list-item-badge badge-ok">Clear</span>` : '');
-        return `<div class="list-item" data-action="view-customer" data-id="${c.id}">
-          <div class="list-item-icon">${initials(c.name)}</div>
-          <div class="list-item-body">
-            <div class="list-item-title">${escapeHtml(c.name)}</div>
-            <div class="list-item-sub">${escapeHtml(c.phone || 'No phone')}</div>
-            ${dueHtml}
-          </div>
-          <div class="list-item-right"><div class="list-item-price">${bal.total ? settings.currency + ' ' + money(bal.total) : '—'}</div></div>
-        </div>`;
-      }).join('') || '<div class="text-center text-secondary" style="padding:32px 0">No customers found</div>';
+      if (list) { list.innerHTML = filtered.length ? BillauraExt.lazy.first(filtered, '#customerList', customerRow) : '<div class="text-center text-secondary" style="padding:32px 0">No customers found</div>'; BillauraExt.lazy.flush(); }
     }
   });
 
@@ -7873,6 +7925,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const mr = document.getElementById('modalRoot');
     if (mr && mr.innerHTML.trim()) { closeModal(); try { history.pushState({ v: currentView, n: (st && st.n || 0) + 1 }, '', '#' + currentView); } catch (x) {} return; }
     const v = (st && st.v) || 'home';
+    // a leftover history step for the page that is already on screen: step over it instead of redrawing it
+    if (st && st.v === currentView && st.n > 0 && !document.getElementById('vyAdd')) { history.back(); return; }
     if (viewStack.length) viewStack.pop();
     setView(v, { _pop: true, keepHistory: true });
   });
@@ -7926,7 +7980,9 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       invoices: STORAGE.invoices, expenses: STORAGE.expenses, stockMovements: STORAGE.stockMovements,
       purchases: STORAGE.purchases
     }[name];
+    const _gone = new Set(coDeletedIds());
     Object.keys(otherByCo).forEach(cid => {
+      if (_gone.has(cid)) return;           // a deleted company never comes back from the cloud
       // Keep the other company's cloud copy on this device without mixing into the active books
       const existing = baseKey ? load(storageKeyForCo(cid, baseKey), []) : [];
       const map = new Map((Array.isArray(existing) ? existing : []).map(x => [x.id, x]));
@@ -8048,6 +8104,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       // Extra companies sync only when the cloud tables can tell companies apart (supabase/companies.sql).
       // Otherwise their records would be mixed with the original company's, so they stay on this phone.
       const _colOk = await HisablyCloud.companyColumn();
+      try { const w = load(CO_WIPE, []); if (_colOk && w.length && HisablyCloud.wipeCompany) { for (const id of w.slice()) { await HisablyCloud.wipeCompany(id); } save(CO_WIPE, []); } } catch (e) {}
       if (activeCoId() !== 'main' && !_colOk) {
         if (!_coNoteShown) { _coNoteShown = true; toast('This company is saved on this phone only. Run supabase/companies.sql in Supabase to sync extra companies.', 7000); }
         return false;
@@ -9038,7 +9095,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     syncNow() { return doCloudSync({ silent: true }); }, openCustomerDetail, can, isStaff, staffName, staffList, ROLES, pinHash, cashEntries, nextDocNumber, nextPurNumber, findOrCreateCustomer, startScanner,
     openInvoiceDetail, openShareSheet, openPurchaseDetail, tplCtx, docWord, invExtraRows, generatePDF, modeChips, supplierBalance, sendWhatsApp, waNumber, docSign, lowLimit, returnedQty, customerBalance,
     custDocs, calcDoc, enforceLimit, snapshotData, applyBackupData, downloadText, dayKey, ts,
-    localDay, purgeMoves, categoryList, normalizeCategory, netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
+    activeCoId, localDay, purgeMoves, categoryList, normalizeCategory, netTotals, totalGive, cashInHandBalance, bankBalance, get otherIncome() { return otherIncome; }, get banks() { return banks; }, get loans() { return loans; },
     nextInvoiceNumber() { return `${(window.BillauraExt && BillauraExt.invPrefix && BillauraExt.invPrefix()) || settings.invoicePrefix || 'INV'}-${invoiceCounter++}`; },
     setDocCtx(c) { docCtx = c; },
     afterRestore() { normalizeData(); migrateIds(); persist(); migrateData(); },

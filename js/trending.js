@@ -35,25 +35,28 @@
         <div><div class="tr-lbl">Balance</div><div class="tr-val">${t.kind === 'estimate' ? '—' : cur() + ' ' + m(bal)}</div></div>
         ${isInv ? `<div class="tr-acts"><button data-action="print-invoice" data-id="${h(t.doc.id)}" aria-label="Print">${ico('print')}</button><button data-action="share-txn" data-id="${h(t.doc.id)}" aria-label="Share">${ico('share')}</button><button data-action="txn-more" data-id="${h(t.doc.id)}" aria-label="More">${ST.dots}</button></div>` : ''}</div></div>`;
   }
+  E.trTab = k => { TAB = k; Q = ''; };
   function listHTML() {
-    const c = C(), q = Q.trim().toLowerCase();
+    const c = C(), q = Q.trim().toLowerCase(), LZ = E.lazy || { first: (r, s, b) => r.map(b).join(''), reset() {}, flush() {} };
+    LZ.reset();
     if (TAB === 'party') {
       const P = E.pty, rows0 = P ? P.rows(q) : [];
       // walk-in (no party) sales that are not paid in full still count in "You'll Get": show them as one row so the list adds up
       let wDue = 0, wLast = '';
       c.invoices.forEach(i => { const g = c.docSign(i); if (!g) return; if (i.customerId || (i.customerName && i.customerName !== 'Walk-in Customer')) return; wDue += g * Math.max(0, (i.total || 0) - (i.paidAmount || 0)); const d = String(i.date || '').slice(0, 10); if (d > wLast) wLast = d; });
       const walk = wLast && wDue > 0.5 && (!q || 'walk-in customer'.includes(q)) ? `<div class="tr-row" data-action="tr-walkin"><div class="tr-av">W</div><div class="tr-grow"><b>Walk-in Customer</b><small>${h(c.formatDate(wLast))}</small></div><div class="tr-amt"><b style="color:#13B97A">${cur()} ${m(wDue)}</b><small style="color:#13B97A">You'll Get</small></div></div>` : '';
-      const rows = rows0.map(r => {
+      const rowOf = r => {
         const p = { x: r.x, t: r.t }, amt = Math.abs(r.net), get1 = r.net > 0;
         const col = amt ? (get1 ? '#13B97A' : '#EF1A3C') : '#8F95A8';
         const sub = r.last ? c.formatDate(r.last) : (r.t === 'c' ? 'Party' : 'Supplier');
         return `<div class="tr-row" data-action="${p.t === 'c' ? 'view-customer' : 'view-supplier'}" data-id="${h(p.x.id)}"><div class="tr-av">${h(c.initials ? c.initials(p.x.name) : p.x.name.slice(0, 1))}</div><div class="tr-grow"><b>${h(p.x.name)}</b><small>${h(sub)}${p.x.phone ? ' · ' + h(p.x.phone) : ''}</small></div><div class="tr-amt"><b style="color:${col}">${cur()} ${m(amt)}</b>${amt ? `<small style="color:${col}">${get1 ? "You'll Get" : "You'll Give"}</small>` : ''}</div></div>`;
-      }).join('');
+      };
+      const rows = LZ.first(rows0, '#trList', rowOf);
       return (walk || rows ? walk + rows : '<div class="art-empty"><div>' + (P && P.filterCount() ? 'No parties match this filter.' : 'No parties yet.') + '</div></div>');
     }
     if (TAB === 'items') {
       const ps = c.products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-      return ps.length ? ps.map(p => `<div class="tr-row" data-action="tr-item" data-id="${h(p.id)}">${thumb(p)}<div class="tr-grow"><b>${h(p.name)}</b><small>Sale ${cur()} ${m(p.price)}${can('items_edit') ? ' · Cost ' + cur() + ' ' + m(p.cost || 0) : ''}</small></div><div style="text-align:right"><div class="tr-lbl">In stock</div><b style="color:${(p.stock || 0) <= 0 ? '#EF1A3C' : '#13B97A'}">${p.stock || 0}${p.unit ? ' ' + h(p.unit) : ''}</b></div></div>`).join('') : '<div class="art-empty"><div>No items yet.</div></div>';
+      return ps.length ? LZ.first(ps, '#trList', p => `<div class="tr-row" data-action="tr-item" data-id="${h(p.id)}">${thumb(p)}<div class="tr-grow"><b>${h(p.name)}</b><small>Sale ${cur()} ${m(p.price)}${can('items_edit') ? ' · Cost ' + cur() + ' ' + m(p.cost || 0) : ''}</small></div><div style="text-align:right"><div class="tr-lbl">In stock</div><b style="color:${(p.stock || 0) <= 0 ? '#EF1A3C' : '#13B97A'}">${p.stock || 0}${p.unit ? ' ' + h(p.unit) : ''}</b></div></div>`) : '<div class="art-empty"><div>No items yet.</div></div>';
     }
     const l = txns().filter(t => !q || t.name.toLowerCase().includes(q) || String(t.no).toLowerCase().includes(q)).slice(0, 80);
     return l.length ? l.map(txnCard).join('') : `<div class="art-empty">${ico('receipt')}<div>No transactions yet.<br>Tap <b>Add Sale</b> to create your first invoice.</div></div>`;
@@ -75,7 +78,7 @@
       <div class="tr-fabs tr-pfabs">${can('receive_payment') ? '<button class="tr-pay-btn" data-action="pay-in">Take Payment</button>' : '<span></span>'}${can('sales') ? `<button class="tr-plus" data-action="sheet-add-txn" aria-label="More transactions">${ico('plus')}</button><button class="tr-sale" data-view="create-invoice">Add Sale</button>` : '<span></span>'}</div>`;
   }
   A['tr-tab'] = t => { TAB = t.dataset.v; Q = ''; C().render(); };
-  E.inputs['tr-q'] = el => { Q = el.value; const l = document.getElementById('trList'); if (l) l.innerHTML = listHTML(); };
+  E.inputs['tr-q'] = el => { Q = el.value; const l = document.getElementById('trList'); if (l) { l.innerHTML = listHTML(); if (E.lazy) E.lazy.flush(); } };
 
   // ---------------- drawer ----------------
   const menuExtra = () => { // rows added by other modules (Counter Pack etc.)
@@ -270,11 +273,11 @@
   // ---------------- Manage Companies ----------------
   let COF = 'all';
   A['tr-co-f'] = t => { COF = t.dataset.v; C().render(); };
-  A['tr-co-more'] = () => E.helpers.modal('More Options', `<div class="modal-body"><div class="tr-opt" data-action="tr-co-rename">Rename Company</div><div class="tr-opt" data-action="tr-co-details">View All Details</div><div class="tr-opt" data-action="add-company">Add another Company</div></div>`);
+  A['tr-co-more'] = () => E.helpers.modal('More Options', `<div class="modal-body"><div class="tr-opt" data-action="tr-co-rename">Rename Company</div><div class="tr-opt" data-action="tr-co-details">View All Details</div><div class="tr-opt" data-action="add-company">Add another Company</div>${(function () { try { const a = C().activeCoId ? C().activeCoId() : null; return a && a !== 'main' ? `<div class="tr-opt" data-action="co-delete" data-id="${a}" style="color:#D92D20">Delete this Company</div>` : ''; } catch (e) { return ''; } })()}</div>`);
   A['tr-co-rename'] = () => { E.helpers.modal('Rename Company', `<div class="modal-body"><div class="form-group"><label class="form-label">Company name</label><input class="form-input" id="trCoName" value="${h(C().settings.businessName || '')}" maxlength="80"></div><button class="btn btn-primary btn-block" data-action="tr-co-save">Save</button></div>`); };
   A['tr-co-save'] = () => { const v = (document.getElementById('trCoName') || {}).value || ''; if (!v.trim()) { C().toast('Enter a name'); return; } C().settings.businessName = v.trim(); C().persist(); C().closeModal(); C().toast('Renamed'); C().render(); };
   A['tr-co-details'] = () => { const c = C(), last = c.invoices.slice().sort((a, z) => new Date(z.date) - new Date(a.date))[0], wk = c.invoices.filter(i => Date.now() - new Date(i.date) < 7 * 864e5 && c.docSign(i) > 0).length; E.helpers.modal('View All Details', `<div class="modal-body tr-det"><p><span>Company</span> <b>${h(c.settings.businessName || '')}</b></p><p><span>Sales in last week</span> <b>${wk}</b></p><p><span>Last transaction date</span> <b>${last ? h(new Date(last.date).toLocaleDateString('en-GB')) : '—'}</b></p><p><span>Company type</span> <b>Original Company</b></p></div>`); };
-  ['tr-co-f', 'tr-co-more', 'tr-co-rename', 'tr-co-save', 'tr-co-details'].forEach(k => { E.perms[k] = 'settings'; });
+  ['tr-co-f', 'tr-co-more', 'tr-co-rename', 'tr-co-save', 'tr-co-details', 'co-delete'].forEach(k => { E.perms[k] = 'settings'; });
   E.inputs['tr-co-q'] = el => { const q = el.value.trim().toLowerCase(); document.querySelectorAll('.tr-co-list .co-card').forEach(x => { x.style.display = !q || x.innerText.toLowerCase().includes(q) ? '' : 'none'; }); };
   function decorateCompanies(el) {
     const box = el.content; if (!box || box.querySelector('.tr-co-tools')) return;

@@ -101,7 +101,7 @@
     document.querySelectorAll('.tpl-preview:not([data-pz])').forEach(box => {
       const f = box.querySelector('iframe'); if (!f || !E.pinchZoom) return;
       box.dataset.pz = 1;
-      const W = 794, H = 1123, fit = Math.min(1, (box.clientWidth || 340) / W);
+      const W = +box.dataset.w || 794, H = +box.dataset.h || 1123, fit = Math.min(1, ((box.clientWidth || 340) - 2) / W);
       const paper = document.createElement('div');
       paper.className = 'tv-paper'; paper.dataset.w = W; paper.dataset.h = H; paper.dataset.fit = fit;
       paper.style.cssText = 'width:' + (W * fit) + 'px;height:' + (H * fit) + 'px';

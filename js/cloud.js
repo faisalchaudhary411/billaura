@@ -368,6 +368,17 @@
     }
   }
 
+  /** Delete every cloud row of ONE company (rows are tagged company_id by supabase/companies.sql). */
+  async function wipeCompany(coId) {
+    if (!coId || coId === 'main') throw new Error('The original company cannot be wiped here');
+    const sb = need(), sid = shopId();
+    if (!(await companyColumn())) return;            // nothing in the cloud can belong to a company yet
+    for (const t of TABLES) {
+      const { error } = await sb.from(t).delete().eq('shop_id', sid).eq('company_id', coId);
+      if (error && !(OPTIONAL[t] && missingTable(error))) throw error;
+    }
+  }
+
   // ---------- Payments ----------
   async function checkPromo(code, planId) {
     const sb = need();
@@ -607,6 +618,7 @@
     push,
     saveShopSettings,
     wipeRemoteData,
+    wipeCompany,
     submitPaymentRequest,
     latestPaymentRequest,
     checkPromo

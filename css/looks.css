@@ -599,3 +599,16 @@ button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-a
 .sr-delrow{display:inline-block;margin:6px 0 0;border:1px solid #D32F2F;color:#D32F2F;background:#fff;border-radius:12px;padding:2px 10px;font-size:11.5px;font-weight:600}.sr-delrow:active{background:#FDECEA}
 .dl-to{color:#7A8299;font-size:13px;flex:none}.dl-date .dl-dl{min-width:0}
 .srp-bar{display:flex;align-items:center;gap:8px;margin:8px 0 6px}.srp-bar .sr-dt{flex:1;min-width:0}
+
+/* ---- one consistent, quiet page transition: new page = short fade/slide; redraw of the same page (tap, search, sync) = no animation ---- */
+#appContent[data-nav="same"] .fade-in, #appContent[data-nav="same"] > * { animation: none !important; }
+#appContent[data-nav="in"] .fade-in { animation: bpPageIn .16s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes bpPageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tr-row, .list-item, .list-row { -webkit-tap-highlight-color: transparent; }
+.tr-row:active, .list-item:active { background: rgba(10, 111, 224, .06); }
+@media (prefers-reduced-motion: reduce) { #appContent[data-nav="in"] .fade-in { animation: none; } }
+
+/* delete-company button on the company cards */
+.co-card .tags .co-del { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; background: #FDECEA; color: #D92D20; border: 0; border-radius: 999px; padding: 7px 12px; font-size: .8125rem; font-weight: 600; cursor: pointer; }
+.co-card .tags .co-del svg { width: 16px; height: 16px; }
+.co-card .tags .co-del:active { background: #FAD4D0; }

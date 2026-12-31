@@ -91,7 +91,7 @@
     if (!p) return { product: null, rows: [], current: 0 };
     // one register row per stock movement (never merged by day): Prev = balance before it, Bal = balance after it
     const mdate = E.moveDateFn();
-    const raw = (C().stockMovements || [])
+    const raw = E.brMoves(C().stockMovements || [])
       .map((m, idx) => ({ m, idx }))
       .filter(x => x.m && x.m.productId === productId)
       .map(({ m, idx }) => {
@@ -542,7 +542,7 @@ tr.e td{height:28px}
     C().products.unshift(np);
     if (stock > 0) {
       C().stockMovements.unshift({
-        id: C().uid(), productId: np.id, productName: name, type: 'in', qty: stock,
+        id: C().uid(), branchId: E.brActive() ? E.brId() : undefined, productId: np.id, productName: name, type: 'in', qty: stock,
         date: now, note: 'Opening stock', location: loc, maker, prev: 0, bal: stock, manual: true
       });
     }
@@ -642,7 +642,7 @@ tr.e td{height:28px}
     p.stock = after;
     if (loc) p.location = loc;
     C().stockMovements.unshift({
-      id: C().uid(), productId: p.id, productName: p.name, type: dir, qty,
+      id: C().uid(), branchId: E.brActive() ? E.brId() : undefined, productId: p.id, productName: p.name, type: dir, qty,
       date: new Date().toISOString(), note, location: loc || locOf(p), maker, prev: before, bal: after,
       party: (val('srAdjParty') || '').trim() || undefined, partyNo: (val('srAdjPartyNo') || '').trim() || undefined
     });
@@ -701,7 +701,7 @@ tr.e td{height:28px}
     let dateIso = parseDateInput(val('srManDate'));
     if (new Date(dateIso).getTime() > Date.now()) dateIso = new Date().toISOString();
     // one ordinary movement per direction: these sync to the cloud and rebuild the same ledger on any device
-    const mk = (type, qty) => ({ id: C().uid(), productId: p.id, productName: p.name, type, qty, date: dateIso, note, location: loc || locOf(p), maker, party: (val('srManParty') || '').trim() || undefined, partyNo: (val('srManPartyNo') || '').trim() || undefined });
+    const mk = (type, qty) => ({ id: C().uid(), branchId: E.brActive() ? E.brId() : undefined, productId: p.id, productName: p.name, type, qty, date: dateIso, note, location: loc || locOf(p), maker, party: (val('srManParty') || '').trim() || undefined, partyNo: (val('srManPartyNo') || '').trim() || undefined });
     if (inn > 0) C().stockMovements.unshift(mk('in', inn));
     if (out > 0) C().stockMovements.unshift(mk('out', out));
     p.stock = after;
