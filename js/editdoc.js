@@ -65,7 +65,11 @@
   E.views['edit-doc'] = {
     title: 'Edit', perm: null,
     html() {
-      if (!ED) return '<div class="doc-empty" style="padding:24px">Nothing to edit.</div>';
+      if (!ED) {
+        /* Stale history entry (back into edit-doc after cancel/leave) — bounce to invoices */
+        setTimeout(() => { try { const c = C(); if (c && c.view === 'edit-doc') c.setView('invoices', { replace: true }); } catch (e) {} }, 0);
+        return '<div class="doc-empty" style="padding:24px">Closing…</div>';
+      }
       const d = find(ED.kind, ED.id); if (!d) return '<div class="doc-empty" style="padding:24px">Document not found.</div>';
       const pur = ED.kind === 'pur', est = ED.type === 'estimate', lock = !C().can('discount') && C().isStaff();
       const names = (pur ? C().suppliers : C().customers).map(x => `<option value="${h(x.name)}">`).join('');
@@ -122,8 +126,10 @@
   E.afterRender = function (view, el) {
     if (prevAR) { try { prevAR(view, el); } catch (e) { console.error(e); } }
     if (view === 'edit-doc' && ED && vy()) window._vyCtx = vyCtx();
+    /* Leaving edit-doc clears draft so a later back/re-open does not restore a half-finished form */
+    if (view !== 'edit-doc' && ED) { ED = null; try { window._vyCtx = null; } catch (e) {} }
   };
-  A['ed-cancel'] = () => { const k = ED && ED.kind; ED = null; C().setView(k === 'pur' ? 'purchases' : 'invoices'); };
+  A['ed-cancel'] = () => { const k = ED && ED.kind; ED = null; C().setView(k === 'pur' ? 'purchases' : 'invoices', { replace: true }); };
 
   // Rewrite a document's own stock-register rows from its lines: one row per item, note "Invoice N" / "Return N" / "Purchase N".
   function rebuildMoves(d, lines, pur) {

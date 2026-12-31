@@ -218,18 +218,35 @@ table th{border:1px solid #222;background:#f1f1f1;color:#111}table td{border:1px
       case 'pro': {
         const wave = `<svg viewBox="0 0 800 120" preserveAspectRatio="none" style="position:absolute;left:0;bottom:-1px;width:100%;height:46px"><path d="M0 70 C140 10 280 120 430 70 C560 28 680 40 800 8 L800 120 L0 120Z" fill="#fff"/><path d="M0 92 C160 40 300 128 450 86 C580 52 700 62 800 38" fill="none" stroke="${accent}" stroke-width="6" opacity=".9"/></svg>`;
         const contactW = [phoneTxt, emailTxt, addrTxt].filter(Boolean).map(x => `<div>${x}</div>`).join('');
+        const hasFtr = !!(s.ftrBanner || s.bankAccount || s.bankName || s.walletNumbers || s.website || s.youtube || s.facebook || s.whatsapp);
+        /* Footer height budget scales with page size so A5/Letter/phone print still fit */
+        const ftrPad = hasFtr ? Math.max(130, Math.round(H * 0.155)) : 52;
+        const hdrMax = Math.max(72, Math.min(Math.round(H * 0.16), 180));
+        const ftrMax = Math.max(64, Math.min(Math.round(H * 0.12), 140));
         const hdrImg = s.hdrBanner ? `<img class="pbn" src="${esc(s.hdrBanner)}" alt="">` : `<div class="pgen">${logo ? `<span class="pl">${logo}</span>` : ''}<div class="pgc">${contactW}</div>${wave}</div>`;
-        tcss = `body{padding:0 0 ${(s.ftrBanner || s.bankAccount || s.bankName || s.walletNumbers || s.website || s.youtube || s.facebook || s.whatsapp) ? 170 : 60}px}.pbn{display:block;width:100%;height:auto;max-height:${Math.round(H * 0.17)}px;object-fit:cover}
-.pgen{position:relative;height:${Math.round(H * 0.1)}px;min-height:96px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 40px;overflow:hidden}
-.pgen .logo{width:60px;height:60px;background:#fff;padding:4px;border-radius:10px}.pgc{text-align:right;font-size:${fs - 1.5}px;line-height:1.5;color:rgba(255,255,255,.92);max-width:56%;position:relative;z-index:1}
-.pl{position:relative;z-index:1}.in{padding:0 40px}.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:14px 0 10px}.ph .bn{font-size:${fs + 7}px;text-transform:uppercase;letter-spacing:.02em}
+        tcss = `body{padding:0 0 ${ftrPad}px;overflow:visible;position:relative}
+.pbn{display:block;width:100%;height:auto;max-height:${hdrMax}px;object-fit:contain;object-position:center top}
+.pgen{position:relative;height:${Math.round(H * 0.1)}px;min-height:88px;max-height:${hdrMax}px;background:linear-gradient(100deg,#141a2b 0%,#141a2b 38%,${accent} 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 40px;overflow:hidden}
+.pgen .logo{width:56px;height:56px;background:#fff;padding:4px;border-radius:10px}.pgc{text-align:right;font-size:${fs - 1.5}px;line-height:1.45;color:rgba(255,255,255,.92);max-width:56%;position:relative;z-index:1}
+.pl{position:relative;z-index:1}.in{padding:0 40px}.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:12px 0 8px}.ph .bn{font-size:${fs + 7}px;text-transform:uppercase;letter-spacing:.02em}
 .pt{text-align:right}.pt .ti2{font-size:${fs + 14}px;font-weight:500;color:${accent};line-height:1.1}.pill{display:inline-block;margin-top:6px;color:#fff;padding:3px 14px;border-radius:999px;font-weight:700;font-size:${fs - 2}px;letter-spacing:.05em}
 .prule{border:0;height:2.5px;background:${accent};margin:0 0 14px;border-radius:2px}.two{display:flex;justify-content:space-between;gap:16px;margin-bottom:14px}.two>div{border-radius:14px;padding:11px 16px;background:${soft(accent, .09)}}.two>div:first-child{flex:1.25}.two>div:last-child{flex:1}
 table{border-collapse:separate;border-spacing:0}th{background:${soft(accent, .14)};color:${accent};font-weight:700}th:first-child{border-radius:999px 0 0 999px;padding-left:16px}th:last-child{border-radius:0 999px 999px 0;padding-right:16px}td{border-bottom:1px solid #e6eaf2}
-.ti{border-radius:6px;width:38px;height:38px}.tn{min-height:38px}.sumrow td{border-top:0;background:${soft(accent, .07)};font-weight:800}.sumrow td:first-child{border-radius:999px 0 0 999px}.sumrow td:last-child{border-radius:0 999px 999px 0}
+.ti{border-radius:6px}.sumrow td:first-child{border-radius:999px 0 0 999px}.sumrow td:last-child{border-radius:0 999px 999px 0}
 .grand{background:${accent};color:#fff;border-radius:14px;padding:10px 16px}.bottom{margin-top:16px}.rb{margin-top:22px}.sgl{border-top:1px solid #9aa3b5}
-.pft{position:absolute;left:40px;right:40px;bottom:46px}.pbank{display:flex;gap:14px;align-items:center;border:1.5px solid ${soft(accent, .35)};border-radius:16px;padding:9px 16px;background:${soft(accent, .05)};font-size:${fs - 2}px;line-height:1.45}.pbank .bt2{font-weight:800;color:${accent};white-space:nowrap}.pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:2px 22px}.pbank b{color:#141a2b}
-.psoc{margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;background:#141a2b;color:#fff;border-radius:999px;padding:8px 20px;font-size:${fs - 2.5}px}.psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:4px}.pfb{display:block;width:100%;height:auto;max-height:${Math.round(H * 0.13)}px;object-fit:contain;border-radius:12px}`;
+/* Fixed footer repeats on every printed page; body padding reserves space so content never overlaps */
+.pft{position:absolute;left:0;right:0;bottom:0;z-index:20;padding:8px 40px 14px;background:#fff;box-sizing:border-box;pointer-events:none}
+.pbank{display:flex;gap:12px;align-items:center;border:1.5px solid ${soft(accent, .35)};border-radius:14px;padding:8px 14px;background:${soft(accent, .05)};font-size:${fs - 2}px;line-height:1.4}.pbank .bt2{font-weight:800;color:${accent};white-space:nowrap}.pbank .bk{flex:1;display:flex;flex-wrap:wrap;gap:2px 18px}.pbank b{color:#141a2b}
+.psoc{margin-top:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;background:#141a2b;color:#fff;border-radius:999px;padding:7px 16px;font-size:${fs - 2.5}px}.psoc b{color:${soft('#ffffff', .65)};font-weight:600;margin-right:4px}
+.pfb{display:block;width:100%;height:auto;max-height:${ftrMax}px;object-fit:contain;object-position:center bottom;border-radius:10px}
+@media print{
+  body{padding-bottom:${ftrPad}px !important;position:relative}
+  /* fixed repeats the shop footer on every printed page across device paper sizes */
+  .pft{position:fixed !important;left:0;right:0;bottom:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pbn,.pgen{max-height:${hdrMax}px;page-break-inside:avoid;break-inside:avoid}
+  thead{display:table-header-group}
+  tr,img{page-break-inside:avoid;break-inside:avoid}
+}`;
         const bankBits = [s.bankName ? `<span><b>Bank:</b> ${esc(s.bankName)}</span>` : '', s.bankTitle ? `<span><b>Title:</b> ${esc(s.bankTitle)}</span>` : '', s.bankAccount ? `<span><b>Account:</b> ${esc(s.bankAccount)}</span>` : '', s.walletNumbers ? `<span>${esc(s.walletNumbers)}</span>` : ''].filter(Boolean).join('');
         const socBits = [s.website ? `<span><b>Web</b>${esc(s.website)}</span>` : '', s.youtube ? `<span><b>YouTube</b>${esc(s.youtube)}</span>` : '', s.facebook ? `<span><b>Facebook</b>${esc(s.facebook)}</span>` : '', s.whatsapp ? `<span><b>WhatsApp</b>${esc(s.whatsapp)}</span>` : ''].filter(Boolean).join('');
         proFoot = `<div class="pft">${s.ftrBanner ? `<img class="pfb" src="${esc(s.ftrBanner)}" alt="">` : (bankBits ? `<div class="pbank"><div class="bt2">Bank Account<br>Details</div><div class="bk">${bankBits}</div></div>` : '')}${!s.ftrBanner && socBits ? `<div class="psoc">${socBits}</div>` : ''}</div>`;
@@ -380,25 +397,42 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)} · Pag
     });
   }
   async function image(inv, ctx, o) {
-    const r = await renderCanvas(inv, ctx, o, 2);
-    return new Promise(res => r.canvas.toBlob(res, 'image/png'));
+    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.6);
+    return new Promise(res => r.canvas.toBlob(res, 'image/jpeg', 0.92));
   }
   async function pdf(inv, ctx, o, filename) {
-    const r = await renderCanvas(inv, ctx, o, 2);
+    /* scale 1.6 is ~40% faster than 2 with little quality loss for invoice text */
+    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.6);
     const { jsPDF } = window.jspdf;
     const mmW = r.land ? 297 : (optsFrom(ctx.settings, o).pageSize === 'A5' ? 148 : 210);
     const mmH = mmW * r.H / r.W;
     const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH], orientation: r.land ? 'landscape' : 'portrait' });
     const cw = r.canvas.width, ch = r.canvas.height, pageH = Math.round(cw * mmH / mmW);
     const pages = Math.max(1, Math.ceil(ch / pageH));
+    /* For pro (and any fixed footer): stamp the bottom strip of the full canvas onto every page so the shop footer is never missing */
+    const isPro = (optsFrom(ctx.settings, o).template === 'pro');
+    let footStrip = null, footH = 0;
+    if (isPro && pages > 1) {
+      footH = Math.min(Math.round(pageH * 0.14), Math.round(ch * 0.12), pageH);
+      footStrip = document.createElement('canvas');
+      footStrip.width = cw; footStrip.height = footH;
+      const fg = footStrip.getContext('2d');
+      fg.fillStyle = '#fff'; fg.fillRect(0, 0, cw, footH);
+      fg.drawImage(r.canvas, 0, Math.max(0, ch - footH), cw, footH, 0, 0, cw, footH);
+    }
     for (let p = 0; p < pages; p++) {
       const sl = document.createElement('canvas'); sl.width = cw; sl.height = Math.min(pageH, ch - p * pageH);
       const g = sl.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, sl.width, sl.height);
       g.drawImage(r.canvas, 0, p * pageH, cw, sl.height, 0, 0, cw, sl.height);
+      if (footStrip && p < pages - 1) {
+        /* leave a white band then draw footer so content is not covered awkwardly */
+        const y = Math.max(0, sl.height - footH);
+        g.fillStyle = '#fff'; g.fillRect(0, y, cw, footH);
+        g.drawImage(footStrip, 0, y);
+      }
       if (p) doc.addPage([mmW, mmH], r.land ? 'landscape' : 'portrait');
-      doc.addImage(sl.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
-    }
-    { const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); if (o && o.__blob) return bl; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
+      doc.addImage(sl.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
+    }{ const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); if (o && o.__blob) return bl; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
   }
 
   // ===================== Business cards =====================

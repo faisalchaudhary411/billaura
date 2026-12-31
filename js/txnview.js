@@ -82,7 +82,7 @@
   const prev = E.afterRender;
   E.afterRender = function (view, el) {
     if (prev) { try { prev(view, el); } catch (e) { console.error(e); } }
-    if (view !== 'txn-view') return;
+    if (view !== 'txn-view') { if (TV && view !== 'doc-preview') TV = null; return; }
     const d = doc(); if (!d) return;
     if (el.title) el.title.textContent = wordOf(d);
     const sh = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 4l8 7-8 7v-4.2C8.5 13.8 5 15.5 2 19c.9-5.6 4.5-9 12-9.8z"/></svg>', dots = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';

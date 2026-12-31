@@ -4694,8 +4694,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
 
   function generatePDF(inv) {
     if (!tplOK()) return;
-    toast('Preparing PDF…');
-    BillauraTemplates.pdf(inv, tplCtx(), {}, `${(inv.docType==='estimate'?estOf(inv).w.replace(/ /g,'-'):'Invoice')}-${inv.number}.pdf`).then(() => toast('PDF downloaded')).catch(e => { console.error(e); toast('PDF failed – try Print'); });
+    toast('Preparing download…', 6000, { icon: true });
+    BillauraTemplates.pdf(inv, tplCtx(), {}, `${(inv.docType==='estimate'?estOf(inv).w.replace(/ /g,'-'):'Invoice')}-${inv.number}.pdf`).then(() => toast('PDF ready', 2800, { icon: true })).catch(e => { console.error(e); toast('PDF failed – try Print'); });
   }
   function generatePDFOld(inv) {
     const { jsPDF } = window.jspdf;
@@ -4917,12 +4917,13 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   async function shareInvoiceImage(inv, forceDownload) {
     if (!tplOK()) return;
     try {
-      toast('Preparing image…');
+      toast('Preparing download…', 6000, { icon: true });
       const blob = await BillauraTemplates.image(inv, tplCtx(), {});
-      const file = new File([blob], `Invoice-${inv.number}.png`, { type: 'image/png' });
-      if (!forceDownload && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Invoice ' + inv.number }); return; }
+      const isJpg = (blob.type || '').indexOf('jpeg') >= 0 || (blob.type || '').indexOf('jpg') >= 0;
+      const file = new File([blob], `Invoice-${inv.number}.${isJpg ? 'jpg' : 'png'}`, { type: blob.type || (isJpg ? 'image/jpeg' : 'image/png') });
+      if (!forceDownload && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Invoice ' + inv.number }); toast('Shared', 2000, { icon: true }); return; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-      toast('Image downloaded');
+      toast('Download ready', 2800, { icon: true });
     } catch (e) { if (e && e.name !== 'AbortError') { console.error(e); toast('Could not create image'); } }
   }
   async function shareInvoiceImageOld(inv) {
@@ -6619,7 +6620,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         // logo/signature/stamp/qr already on settings from pick actions
         persist();
         toast('Business profile saved');
-        pushSettingsNow().then(r => { if (r === true) toast('Profile synced to your cloud account'); else if (r) toast('Saved on this phone, but cloud sync failed: ' + r, 7000); });
+        pushSettingsNow().then(r => { if (r === true) toast('Account is synced', 2800, { icon: true }); else if (r) toast('Saved on this phone, but cloud sync failed: ' + r, 7000); });
         goBackOrHome();
         break;
       }
@@ -7804,7 +7805,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         HisablyCloud.signIn(email, password).then(async () => {
           claimDataFor(email);
           closeModal();
-          toast('Signed in – syncing…');
+          toast('Signed in – account is syncing…', 3500, { icon: true });
           await refreshPlanFromCloud();
           await doCloudSync({ silent: false });
         }).catch(err => toast(err.message || 'Sign in failed'));
@@ -8099,7 +8100,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     _cloudSyncing = true;
     let ok = false;
     try {
-      if (!silent) toast('Syncing…');
+      if (!silent) toast('Account is syncing…', 4000, { icon: true });
       await checkStaffAccess();                           // disabled staff are signed out; changed permissions apply now
       // Extra companies sync only when the cloud tables can tell companies apart (supabase/companies.sql).
       // Otherwise their records would be mixed with the original company's, so they stay on this phone.
