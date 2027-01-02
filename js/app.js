@@ -733,6 +733,7 @@
       return;
       window._docLines.length = 0;
     }
+    if (window._tvReplace) { window._tvReplace = false; options = Object.assign({}, options, { replace: true }); }
     closeModal();
     // Trending/Modern have no separate Menu page (the drawer is the menu): never show the old one
     if (view === 'more' && document.documentElement.classList.contains('tr-on')) { view = 'home'; options = Object.assign({}, options, { replace: true }); }
@@ -2089,11 +2090,13 @@
             <span><input type="text" id="chLabel" class="tot-label-in" placeholder="Additional charges" maxlength="30" /></span>
             <span class="tot-ctl"><input type="number" inputmode="decimal" min="0" step="any" id="chIn" placeholder="0" /></span>
           </div>
+          ${window.BillauraExt && BillauraExt.chargeChips ? BillauraExt.chargeChips('chLabel') : ''}
           <label class="tot-row tot-check"><span>Round off</span><input type="checkbox" id="roundIn" /></label>
           <div class="tot-sep"></div>
           <div class="tot-row tot-grand"><span>Total</span><b id="tTotal"></b></div>
         </div>
 
+        ${window.BillauraExt && BillauraExt.docExtraForm ? BillauraExt.docExtraForm('new') : ''}
         <div class="doc-card" id="docPay" style="display:none">
           <div class="doc-card-head">
             <span class="doc-label" style="margin:0">${isPur ? 'Paid to supplier' : isRet ? 'Refund paid to customer' : 'Payment received'}</span>
@@ -2456,15 +2459,16 @@
           taxName: 'Tax', taxRate: c.taxRate, taxType: c.taxType, tax: c.tax, inclTax: !!st.incl, chargeLabel: (document.getElementById('chLabel')?.value || '').trim(), charges: c.charges,
           roundOff: c.roundOff, paymentMode: paidAmount > 0 ? st.mode : '' };
         const bn = (fd.get('billNo') || '').trim(); if (bn) pmeta.billNo = bn;
+        try { if (window.BillauraExt && BillauraExt.docExtraRead) BillauraExt.docExtraApply(pmeta, BillauraExt.docExtraRead()); } catch (e) {}
         const dd = fd.get('dueDate'); if (dd && paymentStatus !== 'paid') pmeta.dueDate = dd;
 try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } catch (e) {}
         const pur = { id: uid(), number: pnum, supplierId: sid, supplierName: sname, supplierPhone: sphone, items: pitems, total: c.total, paymentStatus, paidAmount, meta: pmeta, date: pDate };
         purchases.unshift(pur);
         window._docSaved = true;
         persist();
+        try { window.BillauraExt && BillauraExt.docExtraSaved && BillauraExt.docExtraSaved(pur); } catch (e) {}
         toast('Purchase saved. Stock added.');
-        setView('purchases');
-        openPurchaseDetail(pur);
+        openSavedDoc(pur, 'pur');
         return;
       }
 
@@ -2517,6 +2521,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       { const bn = (fd.get('billingName') || '').trim(); if (bn) meta.billingName = bn; const po = (fd.get('poNo') || '').trim(); if (po) meta.po = po; const pd = fd.get('poDate'); if (pd) meta.poDate = pd; }
       { const dd = fd.get('dueDate'); if (dd && !isRet && !isEst && paymentStatus !== 'paid') meta.dueDate = dd; }
       if (from) { meta.fromId = from.id; meta.fromNumber = from.number; }
+      try { if (window.BillauraExt && BillauraExt.docExtraRead) BillauraExt.docExtraApply(meta, BillauraExt.docExtraRead()); } catch (e) {}
       if (creditUsed > 0.001) meta.payments = [{ date: new Date().toISOString(), amount: creditUsed, mode: 'Credit', note: 'From customer credit' }];
       const inv = {
         id: uid(), number: invNumber, docType: isRet ? 'return' : (isEst ? 'estimate' : 'sale'),
@@ -2529,15 +2534,16 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       if (creditUsed > 0.001 && credCust) consumeCredit(credCust, creditUsed, inv.number);
       window._docSaved = true;
       persist();
-      if (isRet) { toast('Return saved. Stock added back.'); setView('invoices', { replace: true }); openInvoiceDetail(inv); return; }
-      if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; setView('invoices', { replace: true }); openInvoiceDetail(inv); return; }
+      try { window.BillauraExt && BillauraExt.docExtraSaved && BillauraExt.docExtraSaved(inv); } catch (e) {}
+      if (isRet) { toast('Return saved. Stock added back.'); openSavedDoc(inv, 'inv'); return; }
+      if (isEst) { toast(estK.w + ' saved'); invFilter = 'estimate'; openSavedDoc(inv, 'inv'); return; }
       if (from && (from.challanId || from.gatepassId)) { try { window.BillauraExt && BillauraExt.onFromInvoiced && BillauraExt.onFromInvoiced(from, inv); } catch (e) {} }
       if (from) { const q = invoices.find(x => x.id === from.id); if (q) { q.meta = Object.assign({}, q.meta, { convertedTo: inv.number, convertedId: inv.id }); q.updatedAt = new Date().toISOString(); persist(); } }
       toast(paidAmount > c.total + 0.001 ? 'Invoice saved · extra kept as customer credit' : paymentStatus === 'paid' ? 'Invoice saved (Paid)' : paymentStatus === 'partial' ? 'Invoice saved (Advance recorded)' : 'Invoice saved (Unpaid)');
       if (window._newAfterSave) { window._newAfterSave = false; window._shareAfterSave = false; setView('create-invoice', { replace: true }); return; }
-      setView('invoices', { replace: true });
-      if (window._shareAfterSave) { window._shareAfterSave = false; openShareSheet(inv); }
-      else if (settings.enableInvoicePreview !== false) { window._tvTab = 'preview'; openInvoiceDetail(inv); }
+      if (window._shareAfterSave) { setView('invoices', { replace: true }); window._shareAfterSave = false; openShareSheet(inv); }
+      else if (settings.enableInvoicePreview !== false) { window._tvTab = 'preview'; openSavedDoc(inv, 'inv'); }
+      else setView('invoices', { replace: true });
     });
   }
 
@@ -3637,7 +3643,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       </div>
       <div class="section-title">Footer</div>
       <div class="list-group">
-        ${toggleRow('Print description', 'printFooterDesc', { info: true })}
+        ${toggleRow('Print notes', 'printFooterDesc', { info: true })}
+        ${toggleRow('Print reference picture', 'printRefImg', { info: true })}
         ${toggleRow('Terms & Conditions', 'printTerms', { info: true })}
         ${toggleRow('Print Signature Text', 'printSignature', { info: true })}
         ${toggleRow('Received by / Delivered by', 'printReceivedBy', { info: true })}
@@ -7943,6 +7950,14 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     if (viewStack.length) viewStack.pop();
     setView(v, { _pop: true, keepHistory: true });
   });
+  // Show a document that was just saved IN PLACE of the screen it was made on, so one Back returns to where the person
+  // started (no list page left in between). Falls back to the list when the detail screen did not open.
+  function openSavedDoc(d, kind) {
+    window._tvReplace = true;
+    try { kind === 'pur' ? openPurchaseDetail(d) : openInvoiceDetail(d); } catch (e) { console.error(e); }
+    window._tvReplace = false;
+    if (currentView === 'create-invoice') setView(kind === 'pur' ? 'purchases' : 'invoices', { replace: true });
+  }
   // Go to the page we came from (never push a fresh copy of an old page onto the history)
   function goBackOrHome() {
     if (history.state && history.state.n > 0) { history.back(); return; }
@@ -9138,6 +9153,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     trashInvoice(inv) { trashPush('invoice', inv); invoices = invoices.filter(x => x.id !== inv.id); },
     republishStore(silent) { return republishStore(silent); },
     compressImage(f, max) { return compressImage(f, max); },
+    savePhotoFor(pid, pick, remove) { return savePhotoFor(pid, pick, remove); },
     // uploads an extra gallery photo for an item; returns the stored file name
     async uploadExtraPhoto(pid, blob) {
       const Cl = window.HisablyCloud; if (!Cl || !Cl.ready() || !Cl.shopId || !Cl.shopId()) throw new Error('Sign in to the cloud first');

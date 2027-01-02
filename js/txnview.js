@@ -29,7 +29,7 @@
     let bal = null;
     try { if (pur) { const sp = C().suppliers.find(s => s.id === d.supplierId); if (sp) { const b = C().supplierBalance(sp); bal = { v: b.due || b.owed || b, red: true }; } } else if (!est && d.customerId) { const b = C().customerBalance(d.customerId, d.customerName, d.customerPhone); bal = { v: b.due > 0 ? b.due : -(b.credit || 0), red: b.due > 0 }; } } catch (e) {}
     const row = (l, v, st) => `<div class="tv-r"><span>${l}</span><b ${st ? `style="${st}"` : ''}>${v}</b></div>`;
-    const disc = x.rows.find(r => /^Discount/.test(r.label)), taxr = x.rows.find(r => r.amt > 0 && !/charges|Round/i.test(r.label) && !/^Discount/.test(r.label));
+    const disc = x.rows.find(r => /^Discount/.test(r.label)), taxr = x.rows.find(r => r.amt > 0 && !/charges|Round/i.test(r.label) && r.label !== (mt.chargeLabel || '') && !/^Discount/.test(r.label));
     const pays = (mt.payments || []);
     const first = C().round2(paid - pays.reduce((s, q) => s + (Number(q.amount) || 0), 0));
     return `<div class="tv-wrap fade-in">
@@ -38,7 +38,7 @@
       <div class="tv-hdr"><div><span>${pur ? 'Bill No.' : est ? 'Ref. No.' : 'Invoice No.'}</span><b>${h(d.number)}</b></div><div class="tv-sep"></div><div><span>Date</span><b>${h(new Date(d.date).toLocaleDateString('en-GB'))}</b></div></div>
       <div class="tv-card">${bal ? `<div class="tv-pb">Party Balance: <b style="color:${bal.red ? '#E0334F' : '#13A56B'}">${cur()}${m(Math.abs(bal.v))}</b></div>` : ''}
         <div class="tv-field"><label>${pur ? 'Supplier' : 'Customer'}${est ? '' : ' *'}</label><div>${h(pur ? (d.supplierName || '—') : (d.customerName || 'Walk-in Customer'))}${(d.customerPhone || d.supplierPhone) ? `<small>${h(d.customerPhone || d.supplierPhone)}</small>` : ''}</div></div>
-        ${E.tradeBanner ? E.tradeBanner(d) : ''}${mt.refNumber ? `<div class="tv-note">Against ${h(mt.refNumber)}</div>` : ''}${mt.by ? `<div class="tv-note">Billed by ${h(mt.by)}</div>` : ''}
+        ${E.tradeBanner ? E.tradeBanner(d) : ''}${mt.note ? `<div class="tv-note"><b>Notes:</b> ${h(mt.note)}</div>` : ''}${E.refImgSrc && E.refImgSrc(d) ? `<div class="tv-note"><b>Reference</b><br><img src="${h(E.refImgSrc(d))}" alt="" data-action="img-view" data-src="${h(E.refImgSrc(d))}" data-title="Reference picture" style="margin-top:6px;max-width:100%;max-height:170px;border-radius:10px;border:1px solid #E3E7F0"></div>` : ''}${mt.refNumber ? `<div class="tv-note">Against ${h(mt.refNumber)}</div>` : ''}${mt.by ? `<div class="tv-note">Billed by ${h(mt.by)}</div>` : ''}
         <button class="tv-bi" data-action="tv-items"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="${TV.items ? '6 9 12 15 18 9' : '9 6 15 12 9 18'}"/></svg>Billed Items</button>
         ${TV.items ? items.map((it, i) => `<div class="tv-it"><div class="tv-it1"><span><i>#${i + 1}</i> ${h(it.name)}</span><b>${cur()} ${m((it.price || 0) * (it.qty || 0))}</b></div><div class="tv-it2"><span>Item Subtotal</span><span>${it.qty} x ${m(it.price)} = ${cur()} ${m((it.price || 0) * (it.qty || 0))}</span></div></div>`).join('') : ''}
         <div class="tv-sum"><span>Total Disc: ${m(disc ? -disc.amt : 0)}</span><span>Total Tax Amt: ${m(taxr ? taxr.amt : 0)}</span><span>Total Qty: ${qty}</span><span>Subtotal: ${m(x.sub)}</span></div>
@@ -160,6 +160,17 @@
       box.style.overflowX = pvZoom > 1 ? 'auto' : 'visible';
       box.innerHTML = `<div class="tv-paper" data-w="${r.W}" data-h="${r.H}" data-fit="${Math.min(1, w / r.W)}" style="width:${r.W * k}px;height:${r.H * k}px"><iframe sandbox="allow-same-origin" style="width:${r.W}px;height:${r.H}px;transform:scale(${k});transform-origin:0 0;border:0;background:#fff;pointer-events:none" srcdoc="${r.html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe></div>`;
       if (E.pinchZoom) E.pinchZoom(box, () => pvZoom, v => { pvZoom = v; });
+      // a long document (many items, big pictures) is taller than its paper size: grow the page to the real content so
+      // nothing is cut off and the screen scrolls
+      const fr = box.querySelector('iframe'), pp = box.querySelector('.tv-paper');
+      const grow = () => {
+        try {
+          const dd = fr.contentDocument, need = Math.max(dd.documentElement.scrollHeight, dd.body ? dd.body.scrollHeight : 0);
+          if (need > r.H + 2) { const kk = Number(pp.style.width.replace('px', '')) / r.W; fr.style.height = need + 'px'; pp.style.height = Math.ceil(need * kk) + 'px'; pp.dataset.h = need; }
+        } catch (e) {}
+      };
+      fr.addEventListener('load', () => { grow(); setTimeout(grow, 400); setTimeout(grow, 1200); });
+      grow();
     } catch (e) { box.innerHTML = '<div class="art-empty">Could not build the preview.</div>'; console.error(e); }
   };
   const prevPV = E.afterRender;

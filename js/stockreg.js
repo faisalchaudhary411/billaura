@@ -313,12 +313,14 @@ tr.e td{height:28px}
     perm: 'stock_register',
     right: () => C().can('items_edit') ? `<button class="icon-btn" data-action="stk-add-item" aria-label="Add">${C().ico('plus') || '+'}</button>` : '',
     html() {
-      return `<div class="fade-in" style="padding:12px 16px 40px">
+      return `<div class="fade-in xl-page" style="padding:12px 16px 40px">
         <input class="search-input" id="srQ" data-in="stk-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
-        <button class="btn btn-outline btn-block" style="margin:10px 0 0" data-view="stk-daily">Daily Stock Ledger — all items by day</button>
-        <button class="btn btn-outline btn-block" style="margin:8px 0 0" data-action="stk-stmt-all">Stock Register Statement — all items (PDF / Excel)</button>
-        ${C().can('items_edit') ? '<button class="btn btn-primary btn-block" style="margin:10px 0" data-action="stk-add-item">+ Add item not in list</button>' : ''}
-        <p class="text-sm text-secondary" style="margin:0 0 8px">Tap an item to open its stock register. Saved sheets appear below.</p>
+        <div class="xl-tiles">
+          <button type="button" class="xl-tile" data-view="stk-daily"><span class="xl-ti"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg></span><b>Daily Ledger</b><small>All items, day by day</small></button>
+          <button type="button" class="xl-tile" data-action="stk-stmt-all"><span class="xl-ti"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5A.5.5 0 0 1 6.5 20V4a.5.5 0 0 1 .5-.5Z"/><path d="M14 3.5V8h4M9.5 13h5M9.5 16.5h5"/></svg></span><b>Statement</b><small>All items · PDF / Excel</small></button>
+        </div>
+        ${C().can('items_edit') ? '<button class="btn btn-primary btn-block" style="margin:10px 0 12px" data-action="stk-add-item">+ Add item not in list</button>' : ''}
+        <p class="xl-hint">Tap an item to open its stock register. Saved sheets appear below.</p>
         <div id="srList">${productListHTML(Q)}</div>
         <div id="srSheets">${sheetsHTML()}</div>
       </div>`;

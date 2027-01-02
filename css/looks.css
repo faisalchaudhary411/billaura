@@ -616,3 +616,19 @@ button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-a
 
 /* tap an item picture to see it big */
 .tr-zimg{display:inline-flex;cursor:zoom-in;-webkit-tap-highlight-color:transparent}.tr-zimg:active{opacity:.75}
+
+/* ---- shared look of the stock / booking / ledger pages (same cards and tiles as the Transactions list) ---- */
+.search-input{background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A6FE0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px 50%;background-size:19px}
+.xl-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.xl-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;box-shadow:0 1px 2px rgba(34,39,58,.05);font-family:inherit;color:var(--text)}
+.xl-tile:active{background:#F3F6FC}.xl-tile b{font-size:.95rem;font-weight:700}.xl-tile small{font-size:.74rem;color:var(--text-secondary);font-weight:500}
+.xl-ti{width:36px;height:36px;border-radius:11px;background:rgba(10,111,224,.1);color:var(--primary);display:grid;place-items:center;margin-bottom:6px}
+.xl-hint{margin:2px 2px 10px;font-size:.78rem;color:var(--text-secondary)}
+.xl-page #srList .list-row,.xl-page #srSheets .list-row,.xl-page>.list-row{background:#fff;border:1px solid var(--border);border-radius:14px;margin:0 0 8px;padding:12px 14px;box-shadow:0 1px 2px rgba(34,39,58,.05)}
+.xl-page #srSheets .section-header{padding:0 2px}
+.xl-page .list-row:active{background:#F3F6FC}
+.dl-wrap .dl-date{gap:6px}.dl-date>button{width:38px;flex:none}.dl-dl input{padding:0 26px 0 8px;font-size:.82rem;min-width:0}
+.dl-cards{gap:10px}.dl-c{border-radius:14px;box-shadow:0 1px 2px rgba(34,39,58,.05)}
+.dl-row{border-radius:14px;box-shadow:0 1px 2px rgba(34,39,58,.05)}
+.dl-chip{border-color:var(--border)}
+.dl-dl .ps-field{padding:0 8px;gap:4px;height:40px;min-height:0;justify-content:space-between}.dl-dl .sel-txt{font-size:.8rem;font-weight:600;overflow:visible;text-overflow:clip;white-space:nowrap}.dl-dl .ps-field svg{width:16px;height:16px;flex:none}

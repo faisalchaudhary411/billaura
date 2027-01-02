@@ -61,7 +61,9 @@
   E.priceOf = p => { if (active()) { const v = ((obj('bprice')[curId()] || {})[p.id]); if (v != null && v !== '') return Number(v) || 0; } return Number(p.price) || 0; };
 
   // ---------- switcher ----------
-  const chip = () => { const b = byId(curId()), lock = lockedTo(); return `<button type="button" class="br-chip" ${lock ? 'disabled' : 'data-action="br-switch"'}>🏬 ${h(b.name)}${lock ? '' : ' ▾'}</button>`; };
+  const SHOP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12.5V20h13v-7.5"/><path d="M10 20v-4.5h4V20"/></svg>';
+  const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  const chip = () => { const b = byId(curId()), lock = lockedTo(); return `<button type="button" class="br-chip" ${lock ? 'disabled' : 'data-action="br-switch"'}><span class="br-ic">${SHOP}</span><span class="br-tx"><small>Branch</small><b>${h(b.name)}</b></span>${lock ? '<span class="br-lock">Locked</span>' : `<span class="br-dd">${CHEV}</span>`}</button>`; };
   const prevAfter = E.afterRender;
   E.afterRender = function (view, el) {
     prevAfter && prevAfter(view, el);
@@ -77,12 +79,14 @@
     const root = el.content.firstElementChild || el.content;
     if (!root || root.querySelector('.br-bar')) return;
     const d = document.createElement('div'); d.className = 'br-bar'; d.innerHTML = chip();
+    // the page may already have its own side padding: do not add ours on top of it
+    try { const pl = parseFloat(getComputedStyle(root).paddingLeft) || 0; if (pl >= 8) d.style.padding = '10px 0 6px'; } catch (e) {}
     root.insertBefore(d, root.firstChild);
   };
   E.branchChips = () => active() ? `<div class="chip-row"><button class="cat-chip${E.DR.branch ? '' : ' active'}" data-action="dr-br" data-v="">All branches</button>${allBranches().map(b => `<button class="cat-chip${E.DR.branch === b.id ? ' active' : ''}" data-action="dr-br" data-v="${b.id}">${h(b.name)}</button>`).join('')}</div>` : '';
   A['dr-br'] = t => { E.DR.branch = t.dataset.v || null; H().redraw(); };
   A['br-switch'] = () => {
-    H().modal('Switch branch', `<div class="modal-body">${allBranches().map(b => `<div class="list-row" data-action="br-pick" data-id="${b.id}"><div class="list-row-left"><div class="list-row-label">${h(b.name)}${b.code ? ' <small>(' + h(b.code) + ')</small>' : ''}</div></div>${curId() === b.id ? '<b>✓</b>' : ''}</div>`).join('')}</div>`);
+    H().modal('Switch branch', `<div class="modal-body br-pl">${allBranches().map(b => `<button type="button" class="br-opt${curId() === b.id ? ' on' : ''}" data-action="br-pick" data-id="${b.id}"><span class="br-ic">${SHOP}</span><span class="br-tx"><b>${h(b.name)}</b>${b.code ? `<small>${h(b.code)}</small>` : ''}</span><span class="br-rd"></span></button>`).join('')}</div>`);
   };
   A['br-pick'] = t => { if (lockedTo()) return; try { localStorage.setItem(LK, t.dataset.id); } catch (e) {} H().close(); toast('Now working in ' + byId(t.dataset.id).name); H().redraw(); };
 

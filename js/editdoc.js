@@ -29,8 +29,8 @@
       phone: kind === 'pur' ? (d.supplierPhone || '') : (d.customerPhone || ''),
       discType: mt.discType === 'pct' ? 'pct' : 'amt', discValue: mt.discValue != null ? mt.discValue : (mt.discount || 0),
       taxType: (mt.taxType === 'amt' || (!mt.taxRate && mt.tax)) ? 'amt' : 'pct', taxRate: mt.taxRate ? mt.taxRate : (mt.tax || 0),
-      charges: mt.charges || 0, round: !!mt.roundOff, inclTax: !!mt.inclTax, q: '',
-      paid: d.paidAmount || 0, mode: mt.paymentMode || 'Cash', dueDate: mt.dueDate || '', billNo: mt.billNo || '', validUntil: mt.validUntil || ''
+      charges: mt.charges || 0, chargeLabel: mt.chargeLabel || '', round: !!mt.roundOff, inclTax: !!mt.inclTax, q: '',
+      paid: d.paidAmount || 0, mode: mt.paymentMode || 'Cash', dueDate: mt.dueDate || '', billNo: mt.billNo || '', validUntil: mt.validUntil || '', note: mt.note || '', refImg: !!mt.refImg
     };
     C().closeModal();
     try {
@@ -103,9 +103,10 @@
           <div class="ed-ln"><span>Discount</span>${seg('discType', ED.discType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="discValue" value="${ED.discValue || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
           <div class="ed-ln"><span>Tax</span>${seg('taxType', ED.taxType, [['amt', cur()], ['pct', '%']])}<input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="taxRate" value="${ED.taxRate || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
           <div class="ed-ln"><span>Tax is</span>${seg('inclTax', ED.inclTax ? 1 : 0, [[0, 'Added'], [1, 'Included']])}</div>
-          <div class="ed-ln"><span>Charges</span><input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="charges" value="${ED.charges || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
+          <div class="ed-ln"><span><input class="form-input ed-chl" type="text" maxlength="30" data-in="ed-g" data-f="chargeLabel" value="${h(ED.chargeLabel)}" placeholder="Additional charges" ${lock ? 'readonly' : ''}></span><input class="form-input" type="number" inputmode="decimal" step="any" min="0" data-in="ed-g" data-f="charges" value="${ED.charges || ''}" placeholder="0" ${lock ? 'readonly' : ''}></div>
           <label class="ed-ln ed-chk"><span>Round off to whole number</span><input type="checkbox" data-in="ed-g" data-f="round" ${ED.round ? 'checked' : ''} ${lock ? 'disabled' : ''}></label>
           <div id="edSum" class="ed-sum">${sumHTML()}</div></div>
+        ${window.BillauraExt && BillauraExt.docExtraForm ? BillauraExt.docExtraForm('edit:' + ED.id, { note: ED.note, has: ED.refImg, id: ED.id }) : ''}
         ${est ? `<div class="doc-card"><div class="pm-f"><span class="pm-fl">Valid until</span><input type="date" data-in="ed-g" data-f="validUntil" value="${h(ED.validUntil)}"></div></div>` : `<div class="doc-card"><div class="ed-grid">${field(pur ? 'Paid to supplier' : ED.type === 'return' ? 'Refunded' : 'Received', 'paid', ED.paid)}
           <label class="ed-f"><span>Payment type</span><select data-in="ed-g" data-f="mode">${['Cash', 'Bank', 'Online', 'Cheque'].map(x => `<option${x === ED.mode ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>
           <div class="pm-f" style="margin-top:10px"><span class="pm-fl">Due date (optional)</span><input type="date" data-in="ed-g" data-f="dueDate" value="${h(ED.dueDate)}"></div></div>`}
@@ -115,7 +116,7 @@
 
   const refresh = () => { const s = document.getElementById('edSum'); if (s) s.innerHTML = sumHTML(); ED.lines.forEach((l, i) => { const a = document.getElementById('edA' + i); if (a) a.textContent = m(num(l.qty) * num(l.price)); }); };
   E.inputs['ed-f'] = el => { const l = ED && ED.lines[+el.dataset.i]; if (!l) return; const f = el.dataset.f; l[f] = f === 'name' ? el.value : num(el.value); refresh(); };
-  E.inputs['ed-g'] = el => { if (!ED) return; const f = el.dataset.f; ED[f] = ['date', 'party', 'phone', 'billNo', 'mode', 'dueDate', 'validUntil'].includes(f) ? el.value : (el.type === 'checkbox' ? el.checked : num(el.value)); if (el.tagName === 'SELECT' || f === 'date') return; refresh(); };
+  E.inputs['ed-g'] = el => { if (!ED) return; const f = el.dataset.f; ED[f] = ['date', 'party', 'phone', 'billNo', 'mode', 'dueDate', 'validUntil', 'chargeLabel'].includes(f) ? el.value : (el.type === 'checkbox' ? el.checked : num(el.value)); if (el.tagName === 'SELECT' || f === 'date') return; refresh(); };
   A['ed-seg'] = t => { if (!ED) return; const f = t.dataset.f, v = t.dataset.v; ED[f] = f === 'inclTax' ? v === '1' : v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); refresh(); };
   const addProd = p => {
     const ex = ED.lines.find(l => l.productId === p.id);
@@ -179,11 +180,18 @@
       }
     } catch (e) {}
     const dest = k === 'pur' ? 'purchases' : 'invoices';
-    /* replace current history entry so one Back from the list reaches Home */
+    /* the edit screen took the document page's place in the history: show that document again in the same place */
+    const d = ret.id ? find(k, ret.id) : null;
+    if (d) {
+      window._tvReplace = true;
+      try { k === 'pur' ? C().openPurchaseDetail(d) : C().openInvoiceDetail(d); } catch (e) {}
+      window._tvReplace = false;
+      if (C().view !== 'edit-doc') return;
+    }
     C().setView(dest, { replace: true });
   }
 
-  A['ed-cancel'] = () => { leaveEdit(); };
+  A['ed-cancel'] = () => { try { BillauraExt.docExtraReset && BillauraExt.docExtraReset(); } catch (e) {} window._edLeave(); };
 
   // Rewrite a document's own stock-register rows from its lines: one row per item, note "Invoice N" / "Return N" / "Purchase N".
   function rebuildMoves(d, lines, pur) {
@@ -250,6 +258,8 @@
     d.items = lines.map(l => { const o = { productId: l.productId, name: String(l.name).trim(), price: num(l.price), qty: num(l.qty) }; if (l.unit) o.unit = l.unit; if (l.desc) o.desc = l.desc; if (!pur) o.cost = l.cost; if (l.custom) o.custom = true; return o; });
     const mt = Object.assign({}, d.meta);
     Object.assign(mt, { subtotal: t.sub, discount: t.discount, discType: ED.discType, discValue: num(ED.discValue), tax: t.tax, taxType: ED.taxType, taxRate: num(ED.taxRate), inclTax: !!ED.inclTax, charges: t.charges, roundOff: t.roundOff });
+    { const cl = String(ED.chargeLabel || '').trim(); if (cl && t.charges) mt.chargeLabel = cl; else delete mt.chargeLabel; }
+    try { if (window.BillauraExt && BillauraExt.docExtraRead) BillauraExt.docExtraApply(mt, BillauraExt.docExtraRead()); } catch (e) {}
     if (!ED.inclTax) delete mt.inclTax;
     d.total = t.total;
     if (!est) {
@@ -265,9 +275,16 @@
     d.meta = mt;
     if (ED.date && ED.date !== String(d.date || '').slice(0, 10)) d.date = new Date(ED.date + 'T12:00:00').toISOString();
     d.updatedAt = new Date().toISOString();
-    C().persist(); C().toast('Saved');
+    C().persist();
+    try { if (window.BillauraExt && BillauraExt.docExtraSaved) BillauraExt.docExtraSaved(d); } catch (e) {}
+    C().toast('Saved');
     const kind = ED.kind; ED = null;
-    C().setView(kind === 'pur' ? 'purchases' : 'invoices');
+    // The edit screen took the place of the document's own page in the history, so the saved document takes the
+    // edit screen's place: Back then goes straight to where you came from (no list pages in between).
+    try { if (Array.isArray(C().viewStack)) C().viewStack = C().viewStack.filter(v => v !== 'edit-doc' && v !== 'txn-view' && v !== 'vy-prev'); } catch (e) {}
+    window._tvReplace = true;
     try { kind === 'pur' ? C().openPurchaseDetail(d) : C().openInvoiceDetail(d); } catch (e) {}
+    window._tvReplace = false;
+    if (C().view === 'edit-doc') C().setView(kind === 'pur' ? 'purchases' : 'invoices', { replace: true });
   };
 })();

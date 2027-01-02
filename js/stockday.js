@@ -146,7 +146,7 @@
     return `<div class="dl-cards">
       <div class="dl-c"><span>Sale</span><b>${cur()} ${mny(D.sale)}</b><small>${D.invCount} bill${D.invCount === 1 ? '' : 's'}${D.retCount ? ' · ' + D.retCount + ' return' + (D.retCount > 1 ? 's' : '') : ''}</small></div>
       <div class="dl-c"><span>Cost of goods</span><b>${cur()} ${mny(D.cost)}</b><small>${q3(D.qtySold)} qty sold</small></div>
-      <div class="dl-c wide ${D.gross < 0 ? 'bad' : 'good'}"><span>${D.gross < 0 ? 'Loss' : 'Profit'} (sale − cost)</span>${pl(D.gross)}</div>
+      <div class="dl-c ${D.gross < 0 ? 'bad' : 'good'}"><span>${D.gross < 0 ? 'Loss' : 'Profit'} (sale − cost)</span>${pl(D.gross)}</div>
       ${D.discounts ? `<div class="dl-c"><span>Discounts given</span><b>${cur()} ${mny(D.discounts)}</b></div>` : ''}${D.expenses ? `<div class="dl-c"><span>Expenses</span><b>${cur()} ${mny(D.expenses)}</b></div>` : ''}
       ${(D.discounts || D.expenses) ? `<div class="dl-c wide ${D.afterExp < 0 ? 'bad' : 'good'}"><span>${D.afterExp < 0 ? 'Net loss' : 'Net profit'} after discounts${D.expenses ? ' &amp; expenses' : ''}</span>${pl(D.afterExp)}</div>` : ''}
       <div class="dl-c"><span>Items moved</span><b>${D.items}</b><small>${q3(D.qtyIn)} in · ${q3(D.qtyOut)} out</small></div>
@@ -170,7 +170,7 @@
         <div id="dlCards">${cardsHTML(D)}</div>
         <input class="search-input" id="dlQ" data-in="dl-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
         <div class="dl-chips">${chip('all', 'All')}${chip('sold', 'Sold')}${chip('added', 'Stock in')}${chip('adjust', 'Adjusted')}${E.tradeIsConv ? chip('conv', 'Converted') : ''}</div>
-        <p class="text-sm text-secondary" style="margin:6px 0 8px">Tap an item to open its stock register.</p>
+        <p class="xl-hint">Tap an item to open its stock register.</p>
         <div id="dlList">${listHTML(D)}</div>
         <div style="height:84px"></div>
         <div class="save-bar tr-savebar" id="dlBar"><button type="button" class="btn btn-outline" data-action="dl-stmt">Statement PDF / Excel</button><button type="button" class="btn btn-primary" data-action="dl-preview">Preview / Print</button></div></div>`;

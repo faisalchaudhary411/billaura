@@ -154,7 +154,9 @@
     const sig = flag(s, 'printSignature', true) ? `<div class="sig"><div class="sg"><div class="sgi">${s.signature ? `<img src="${esc(s.signature)}" alt="">` : ''}${s.stamp ? `<img class="st" src="${esc(s.stamp)}" alt="">` : ''}</div><div class="sgl">For ${esc(s.businessName || 'Business')}</div><div class="sm">${esc(s.signatureText || 'Authorized Signatory')}</div></div></div>` : '';
     const recv = (m.rb != null ? !!m.rb : flag(s, 'printReceivedBy', true)) ? `<div class="rb"><div>Received by: ${m.rbName ? '<b>' + esc(m.rbName) + '</b>' : '______________'}</div><div>Delivered by: ${m.dbName ? '<b>' + esc(m.dbName) + '</b>' : '______________'}</div></div>` : '';
     const orig = s.printOriginalDup ? `<div class="od">ORIGINAL FOR RECIPIENT</div>` : '';
-    const desc = flag(s, 'printFooterDesc', true) && m.note ? `<div class="terms"><div class="lbl">Description</div>${esc(m.note)}</div>` : '';
+    const desc = flag(s, 'printFooterDesc', true) && m.note ? `<div class="terms"><div class="lbl">Notes</div>${esc(m.note).replace(/\n/g, '<br>')}</div>` : '';
+    const refSrc = flag(s, 'printRefImg', true) && m.refImg && window.BillauraExt && BillauraExt.refImgSrc ? BillauraExt.refImgSrc(inv) : '';
+    const refImg = refSrc ? `<div class="terms refimg"><div class="lbl">Reference</div><img src="${esc(refSrc)}" crossorigin="anonymous" alt="" style="max-width:100%;max-height:230px;object-fit:contain;border-radius:6px;display:block"></div>` : '';
 
     const T1 = T.map(r => `<div class="tr"><span>${r[0]}</span><span>${cur} ${r[1]}</span></div>`).join('');
     const P1 = paidRows.map(r => `<div class="tr"><span>${r[0]}</span><span>${/^\d|^-/.test(r[1]) ? cur + ' ' : ''}${r[1]}</span></div>`).join('');
@@ -393,7 +395,7 @@ th{background:${soft(accent, .12)};color:${accent};border-radius:0}th:first-chil
     const close = (o.template === 'tally' || o.template === 'tax1') ? '</div>' : o.template === 'divine' ? '</div><div class="ft"></div>' : (o.template === 'banner' || o.template === 'regal' || o.template === 'imperial' || o.template === 'pro') ? '</div>' + proFoot : (o.template === 'frame' || o.template === 'royal') ? '</div></div>' : '';
     const bodyHTML = `${orig}${head}
 <table><thead>${thead}</thead><tbody>${tbody}</tbody><tfoot>${qtyRow}</tfoot></table>
-<div class="bottom"><div class="bl">${words}${desc}${terms}${qr}</div>${showPrices ? totalsHTML : ''}</div>
+<div class="bottom"><div class="bl">${words}${desc}${refImg}${terms}${qr}</div>${showPrices ? totalsHTML : ''}</div>
 <div class="tail">${recv}${sig}
 ${ctx.brand !== false ? '<div class="gen">Generated with <b>Billaura</b></div>' : ''}
 ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>` : ''}</div>${close}`;
