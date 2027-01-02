@@ -347,7 +347,7 @@
   }
 
   // A staff login may only send its own gate passes / challans / counters (the server enforces this too)
-  const STAFF_SETTING_KEYS = ['gatePasses', 'challans', 'gpCounter', 'dcCounter', 'updatedAt'];
+  const STAFF_SETTING_KEYS = ['gatePasses', 'challans', 'gpCounter', 'dcCounter', 'bookings', 'bkCounter', 'updatedAt'];
   async function saveShopSettings(settingsObj) {
     const sb = need();
     if (profile && profile.staff_role && !(profile.staff_perms || []).includes('settings')) {
@@ -437,6 +437,8 @@
       ...(r.meta && r.meta.prices && Object.keys(r.meta.prices).length ? { prices: r.meta.prices } : {}),
       ...(r.meta && Number(r.meta.creditLimit) > 0 ? { creditLimit: Number(r.meta.creditLimit) } : {}),
       ...(r.meta && r.meta.email ? { email: r.meta.email } : {}),
+      ...(r.meta && r.meta.bookName ? { bookName: r.meta.bookName } : {}),
+      ...(r.meta && r.meta.bookAdda ? { bookAdda: r.meta.bookAdda } : {}),
       ...(r.meta && r.meta.open && Number(r.meta.open.bal) > 0 ? { openBal: Number(r.meta.open.bal), openType: r.meta.open.type === 'pay' ? 'pay' : 'recv', openDate: r.meta.open.date || '', openSettled: Number(r.meta.open.settled) || 0, openPays: r.meta.open.pays || [] } : {})
     }),
     suppliers: r => ({
@@ -477,7 +479,7 @@
     customers: (c, sid) => ({
       id: c.id, shop_id: sid, name: c.name, phone: c.phone || null, address: c.address || null,
       notes: c.notes || null, updated_at: iso(c.updatedAt), deleted_at: null,
-      meta: { prices: c.prices || {}, creditLimit: Number(c.creditLimit) > 0 ? Number(c.creditLimit) : null, email: c.email || null, open: Number(c.openBal) > 0 ? { bal: Number(c.openBal), type: c.openType === 'pay' ? 'pay' : 'recv', date: c.openDate || null, settled: Number(c.openSettled) || 0, pays: c.openPays || [] } : null }
+      meta: { prices: c.prices || {}, creditLimit: Number(c.creditLimit) > 0 ? Number(c.creditLimit) : null, email: c.email || null, bookName: c.bookName || null, bookAdda: c.bookAdda || null, open: Number(c.openBal) > 0 ? { bal: Number(c.openBal), type: c.openType === 'pay' ? 'pay' : 'recv', date: c.openDate || null, settled: Number(c.openSettled) || 0, pays: c.openPays || [] } : null }
     }),
     suppliers: (s, sid) => ({
       id: s.id, shop_id: sid, name: s.name, phone: s.phone || null, notes: s.notes || null,

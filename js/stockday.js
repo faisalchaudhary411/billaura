@@ -116,7 +116,7 @@
   }
 
   const matches = (r, qq) => !qq || (r.name || '').toLowerCase().includes(qq);
-  const passes = (r, f) => f === 'all' ? true : f === 'sold' ? (r.sold > 0 || r.retQty > 0 || r.moves.some(m => kindOf(m.note) === 'sold')) : f === 'added' ? (r.inn > 0) : f === 'adjust' ? (r.moves.some(m => kindOf(m.note) === 'other')) : true;
+  const passes = (r, f) => f === 'all' ? true : f === 'sold' ? (r.sold > 0 || r.retQty > 0 || r.moves.some(m => kindOf(m.note) === 'sold')) : f === 'conv' ? r.moves.some(m => E.tradeIsConv && E.tradeIsConv(m.note)) : f === 'added' ? (r.inn > 0) : f === 'adjust' ? (r.moves.some(m => kindOf(m.note) === 'other')) : true;
   const filtered = D => D.list.filter(r => matches(r, Q.trim().toLowerCase()) && passes(r, FILT)).sort((a, b) => (b.sale - a.sale) || (b.inn + b.out) - (a.inn + a.out) || (a.name || '').localeCompare(b.name || ''));
 
   function rowHTML(r, money) {
@@ -169,7 +169,7 @@
         <div class="dl-chips" style="margin-bottom:6px">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['month', 'This month'], ['lastmonth', 'Last month']].map(x => `<button type="button" class="dl-chip" data-action="dl-pre" data-p="${x[0]}">${x[1]}</button>`).join('')}</div>
         <div id="dlCards">${cardsHTML(D)}</div>
         <input class="search-input" id="dlQ" data-in="dl-q" type="search" placeholder="Search item…" value="${h(Q)}" autocomplete="off" enterkeyhint="search">
-        <div class="dl-chips">${chip('all', 'All')}${chip('sold', 'Sold')}${chip('added', 'Stock in')}${chip('adjust', 'Adjusted')}</div>
+        <div class="dl-chips">${chip('all', 'All')}${chip('sold', 'Sold')}${chip('added', 'Stock in')}${chip('adjust', 'Adjusted')}${E.tradeIsConv ? chip('conv', 'Converted') : ''}</div>
         <p class="text-sm text-secondary" style="margin:6px 0 8px">Tap an item to open its stock register.</p>
         <div id="dlList">${listHTML(D)}</div>
         <div style="height:84px"></div>

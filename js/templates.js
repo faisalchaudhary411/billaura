@@ -428,10 +428,13 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>`
       f.onload = () => setTimeout(async () => {
         try {
           const d = f.contentDocument, body = d.body;
-          f.style.height = Math.max(b.H, body.scrollHeight) + 'px';
-          /* scale 1.25 is much faster; images use background-size so they do not stretch */
+          const fullH = Math.max(b.H, body.scrollHeight);
+          f.style.height = fullH + 'px';
+          /* a high scale keeps item pictures sharp when zoomed, but a long document must not ask the phone for a huge bitmap:
+             keep the canvas under ~14 million pixels (never below 1x) */
+          const want = scale || 1.25, sc = Math.max(1, Math.min(want, Math.sqrt(14e6 / (b.W * fullH))));
           const cv = await window.html2canvas(body, {
-            scale: scale || 1.25,
+            scale: sc,
             backgroundColor: '#ffffff',
             useCORS: true,
             width: b.W,
@@ -458,13 +461,23 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>`
       document.body.appendChild(f); f.srcdoc = b.html;
     });
   }
+  /* Bills with item pictures are drawn at a higher scale so the pictures stay clear when the shared PDF / image is zoomed.
+     Bills without pictures keep the fast 1.25 scale. */
+  function hasPics(inv, ctx) {
+    try {
+      const s = (ctx && ctx.settings) || {}; if (s.printItemImg === false) return false;
+      const ph = window.BillauraCore && BillauraCore.photoSrc; if (!ph) return false;
+      return (inv.items || []).some(it => it.productId && ph(it.productId));
+    } catch (e) { return false; }
+  }
+  const scaleFor = (inv, ctx, o) => (o && o.scale) || (hasPics(inv, ctx) ? 2.5 : 1.25);
   async function image(inv, ctx, o) {
-    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.25);
-    return new Promise(res => r.canvas.toBlob(res, 'image/jpeg', 0.85));
+    const r = await renderCanvas(inv, ctx, o, scaleFor(inv, ctx, o));
+    return new Promise(res => r.canvas.toBlob(res, 'image/jpeg', hasPics(inv, ctx) ? 0.92 : 0.85));
   }
   async function pdf(inv, ctx, o, filename) {
-    /* scale 1.25 keeps text sharp and is much faster than 2 */
-    const r = await renderCanvas(inv, ctx, o, (o && o.scale) || 1.25);
+    /* scale 1.25 is fast for plain bills; bills with item pictures use 2.5 so the pictures stay clear on zoom */
+    const r = await renderCanvas(inv, ctx, o, scaleFor(inv, ctx, o));
     const { jsPDF } = window.jspdf;
     const mmW = r.land ? 297 : (optsFrom(ctx.settings, o).pageSize === 'A5' ? 148 : 210);
     const mmH = mmW * r.H / r.W;
@@ -493,7 +506,7 @@ ${flag(s, 'printPageNumbers', true) ? `<div class="pg">${esc(inv.number)}</div>`
         g.drawImage(footStrip, 0, y);
       }
       if (p) doc.addPage([mmW, mmH], r.land ? 'landscape' : 'portrait');
-      doc.addImage(sl.toDataURL('image/jpeg', 0.82), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
+      doc.addImage(sl.toDataURL('image/jpeg', hasPics(inv, ctx) ? 0.92 : 0.82), 'JPEG', 0, 0, mmW, sl.height * mmW / cw);
     }{ const fn = filename || `Invoice-${inv.number}.pdf`; try { const bl = doc.output('blob'); if (o && o.__blob) return bl; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = fn; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); } catch (e) { doc.save(fn); } }
   }
 

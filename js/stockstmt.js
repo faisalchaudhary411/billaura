@@ -8,7 +8,7 @@
   const h = s => C().escapeHtml(s == null ? '' : String(s)), r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
   const S = { range: 'month', from: '', to: '', pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1', incPur: '0' };
   const DEF = { pid: '', item: '', cat: '', type: 'all', party: '', loc: '', group: 'item', showParty: '1', incPur: '0' };
-  const TYPES = [['all', 'All entries'], ['sold', 'Sold (invoices)'], ['bought', 'Purchased'], ['returned', 'Sales returns'], ['adjust', 'Manual stock in / out'], ['in', 'All stock in'], ['out', 'All stock out']];
+  const TYPES = [['all', 'All entries'], ['sold', 'Sold (invoices)'], ['bought', 'Purchased'], ['returned', 'Sales returns'], ['adjust', 'Manual stock in / out'], ['conv', 'Converted trades'], ['in', 'All stock in'], ['out', 'All stock out']];
   const kindOf = note => { const n = String(note || ''); return /^Invoice\b/i.test(n) ? 'sold' : /^Purchase\b/i.test(n) ? 'bought' : /^Return\b/i.test(n) ? 'returned' : 'adjust'; };
   const kindTxt = { sold: 'Sold', bought: 'Purchased', returned: 'Sale return', adjust: 'Stock adjustment' };
   const lc = s => String(s || '').toLowerCase();
@@ -32,7 +32,8 @@
         const d = dkey(r.date); if (d < f || d > t) return false;
         const k = kindOf(r.note);
         if (k === 'bought' && S.type === 'all' && S.incPur !== '1') return false; // purchases are already in your purchase records
-        if (S.type === 'in' ? !(r.inn > 0) : S.type === 'out' ? !(r.out > 0) : (S.type !== 'all' && k !== S.type)) return false;
+        if (S.type === 'conv') { if (!(E.tradeIsConv && E.tradeIsConv(r.note))) return false; }
+        else if (S.type === 'in' ? !(r.inn > 0) : S.type === 'out' ? !(r.out > 0) : (S.type !== 'all' && k !== S.type)) return false;
         if (pq && !(lc(r.party).includes(pq) || lc(r.partyNo).includes(pq))) return false;
         if (lq && !lc(r.location).includes(lq)) return false;
         return true;
@@ -58,7 +59,7 @@
     cols.push({ t: 'Previous', k: 'qty', al: 'c', w: 56 }, { t: 'In', k: 'qty', al: 'c', w: 48, sum: true }, { t: 'Out', k: 'qty', al: 'c', w: 48, sum: true }, { t: 'Balance', k: 'qty', al: 'c', w: 56 }, { t: 'Location', k: 'txt', al: 'l', w: 80 });
     const rowOf = (r, name) => {
       const a = [r.date]; if (!byItem) a.push(name);
-      a.push(kindTxt[kindOf(r.note)] + (r.note ? ' · ' + String(r.note).replace(/^(Invoice|Return|Purchase)\s+/, '$1 ') : ''));
+      a.push(kindTxt[kindOf(r.note)] + (r.note ? ' · ' + String(r.note).replace(/^(Invoice|Return|Purchase)\s+/, '$1 ') : '') + (E.tradeStampFor && E.tradeStampFor(r.note) ? ' · ' + E.tradeStampFor(r.note) : ''));
       if (withParty) a.push(partyTxt(r));
       a.push(r.prev, r.inn || '', r.out || '', r.bal, r.location || '');
       return a;
@@ -97,7 +98,7 @@
         <div class="ss-gh" data-action="stk-open" data-id="${h(g.p.id)}"><b>${K().thumbId ? K().thumbId(g.p.id, 26) : ''}${h(g.p.name)}</b><span>Opening ${r3(g.rows[0].prev)} · Closing ${r3(g.rows[g.rows.length - 1].bal)}${g.p.unit ? ' ' + h(g.p.unit) : ''}</span></div>
         ${g.rows.map(r => `<div class="ss-r"><div class="ss-top"><span>${h(K().dmy(r.date))}</span><span class="ss-k ${kindOf(r.note)}">${h(kindTxt[kindOf(r.note)])}</span></div>
           <div class="ss-num"><div><small>Prev</small>${r3(r.prev)}</div><div class="in"><small>In</small>${r.inn ? '+' + r3(r.inn) : '0'}</div><div class="out"><small>Out</small>${r.out ? '−' + r3(r.out) : '0'}</div><div><small>Balance</small><b>${r3(r.bal)}</b></div></div>
-          ${(S.showParty === '1' && partyTxt(r)) || r.location || r.note ? `<div class="ss-meta">${h([S.showParty === '1' ? partyTxt(r) : '', r.location, r.note].filter(Boolean).join(' · '))}</div>` : ''}</div>`).join('')}</div>`).join('');
+          ${(S.showParty === '1' && partyTxt(r)) || r.location || r.note ? `<div class="ss-meta">${h([S.showParty === '1' ? partyTxt(r) : '', r.location, r.note, E.tradeStampFor ? E.tradeStampFor(r.note) : ''].filter(Boolean).join(' · '))}</div>` : ''}</div>`).join('')}</div>`).join('');
       return `<div class="sr fade-in">${K().periodBar('stmt', S)}${K().chips('stmt', chips)}
         <div class="sr-body"><div class="sr-sum"><div><small>Entries</small><b>${sm.n}</b></div><div><small>Total In</small><b style="color:#13B97A">${r3(sm.inn)}</b></div><div class="due"><small>Total Out</small><b style="color:#EF1A3C">${r3(sm.out)}</b></div></div>
         ${cards || '<div class="sr-empty">No stock entries match these filters.</div>'}${D.list.length > SHOW ? `<div class="sr-empty" style="padding:12px">Showing the first ${SHOW} of ${D.list.length} items. Narrow the filters, or use Preview / PDF / Excel for everything.</div>` : ''}</div></div>`;

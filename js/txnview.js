@@ -38,7 +38,7 @@
       <div class="tv-hdr"><div><span>${pur ? 'Bill No.' : est ? 'Ref. No.' : 'Invoice No.'}</span><b>${h(d.number)}</b></div><div class="tv-sep"></div><div><span>Date</span><b>${h(new Date(d.date).toLocaleDateString('en-GB'))}</b></div></div>
       <div class="tv-card">${bal ? `<div class="tv-pb">Party Balance: <b style="color:${bal.red ? '#E0334F' : '#13A56B'}">${cur()}${m(Math.abs(bal.v))}</b></div>` : ''}
         <div class="tv-field"><label>${pur ? 'Supplier' : 'Customer'}${est ? '' : ' *'}</label><div>${h(pur ? (d.supplierName || '—') : (d.customerName || 'Walk-in Customer'))}${(d.customerPhone || d.supplierPhone) ? `<small>${h(d.customerPhone || d.supplierPhone)}</small>` : ''}</div></div>
-        ${mt.refNumber ? `<div class="tv-note">Against ${h(mt.refNumber)}</div>` : ''}${mt.by ? `<div class="tv-note">Billed by ${h(mt.by)}</div>` : ''}
+        ${E.tradeBanner ? E.tradeBanner(d) : ''}${mt.refNumber ? `<div class="tv-note">Against ${h(mt.refNumber)}</div>` : ''}${mt.by ? `<div class="tv-note">Billed by ${h(mt.by)}</div>` : ''}
         <button class="tv-bi" data-action="tv-items"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="${TV.items ? '6 9 12 15 18 9' : '9 6 15 12 9 18'}"/></svg>Billed Items</button>
         ${TV.items ? items.map((it, i) => `<div class="tv-it"><div class="tv-it1"><span><i>#${i + 1}</i> ${h(it.name)}</span><b>${cur()} ${m((it.price || 0) * (it.qty || 0))}</b></div><div class="tv-it2"><span>Item Subtotal</span><span>${it.qty} x ${m(it.price)} = ${cur()} ${m((it.price || 0) * (it.qty || 0))}</span></div></div>`).join('') : ''}
         <div class="tv-sum"><span>Total Disc: ${m(disc ? -disc.amt : 0)}</span><span>Total Tax Amt: ${m(taxr ? taxr.amt : 0)}</span><span>Total Qty: ${qty}</span><span>Subtotal: ${m(x.sub)}</span></div>
@@ -117,7 +117,8 @@
       est && !(d.meta && d.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : '',
       sale && due > 0 ? b('quick-receive', 'Receive Payment') : '',
       sale ? b('return-from-invoice', 'Return') : '',
-      !pur ? b('delivery-note', 'Delivery Note') : '', !pur ? b('gp-from-inv', 'Gate Pass (no prices)') : '',
+      !pur ? b('delivery-note', 'Delivery Note') : '', !pur ? b('gp-from-inv', 'Gate Pass (no prices)') : '', !pur && C().can('booking') ? b('bk-from-inv', 'Booking Register (no prices)') : '',
+      C().can('convert') && E.tradeCan && E.tradeCan(d) ? (pur ? b('tr-conv-sale', 'Convert to Sale (profit)') : b('tr-conv-pur', 'Convert to Purchase (profit)')) : '',
       b('tv-open-pdf', 'Open PDF'), b('tv-print', 'Print PDF'), !pur ? b('share-image', 'Share PDF / image') : '', b('tv-pdf', 'Save PDF to Phone'),
       !pur ? b('share-sms', 'Send SMS') : '', !pur ? b('share-whatsapp-text', 'Share as WhatsApp text') : '',
       sale && due > 0 ? b('remind-invoice', 'Send payment reminder') : ''

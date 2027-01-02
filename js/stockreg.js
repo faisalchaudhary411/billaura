@@ -160,7 +160,7 @@
       return `<tr>
         <td class="c">${sn}</td>
         <td class="d">${h(fmtDate(r.date))}</td>
-        <td class="n">${h(r.name)}${r.note ? `<div class="nt">${h(r.note)}</div>` : ''}</td>
+        <td class="n">${h(r.name)}${r.note ? `<div class="nt">${h(r.note)}${E.tradeStampFor && E.tradeStampFor(r.note) ? ' · ' + h(E.tradeStampFor(r.note)) : ''}</div>` : ''}</td>
         ${noParty ? '' : `<td class="pt">${h(r.party || '')}${r.partyNo ? `<div class="nt">${h(r.partyNo)}</div>` : ''}</td>`}
         <td class="q">${h(qtyTxt(r.prev))}</td>
         <td class="q">${r.inn ? h(qtyTxt(r.inn)) : ''}</td>
@@ -365,7 +365,7 @@ tr.e td{height:28px}
             <div><div class="text-sm text-secondary">Out</div><b style="color:var(--danger,#dc2626)">${r.out ? h(qtyTxt(r.out)) : '—'}</b></div>
             <div><div class="text-sm text-secondary">Bal</div><b>${h(qtyTxt(r.bal))}</b></div>
           </div>
-          ${E.docChip ? E.docChip(r.note) : ''}${C().can('items_edit') && r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
+          ${E.docChip ? E.docChip(r.note) : ''}${E.tradeStampFor && E.tradeStampFor(r.note) ? `<span class="tr-lnk" style="margin-left:6px;text-decoration:none;color:#274BB5">${h(E.tradeStampFor(r.note))}</span>` : ''}${C().can('items_edit') && r.mid && !(E.docRef && E.docRef(r.note)) ? `<button type="button" class="sr-delrow" data-action="stk-del-move" data-mid="${h(r.mid)}">Delete entry</button>` : ''}${(r.party || r.location || r.note || r.maker) ? `<div class="text-sm text-secondary" style="margin-top:6px">${h([r.party ? r.party + (r.partyNo ? ' (' + r.partyNo + ')' : '') : '', r.location, r.note, r.maker].filter(Boolean).join(' · '))}</div>` : ''}
         </div>`;
       }).join('') : `<div class="doc-empty" style="padding:20px">No stock moves in this period. Change the dates above${C().can('items_edit') ? ' or use Stock In / Out below' : ''}.</div>`;
 

@@ -27,6 +27,10 @@
   const catOpts = () => [['', 'All categories']].concat([...new Set(C().products.map(p => p.category).filter(Boolean))].sort().map(c => [c, c]));
   const BAL = [['all', 'All'], ['recv', 'To Receive'], ['pay', 'To Pay'], ['zero', 'Settled']];
 
+  const cvStamp = d => { try { return E.tradeStamp ? E.tradeStamp(d) : ''; } catch (e) { return ''; } };
+  const CVTAB = { k: 'conv', label: 'Converted', opts: [['all', 'All'], ['only', 'Converted only'], ['none', 'Not converted']] };
+  const cvPass = (R, d) => !R.conv || R.conv === 'all' || (R.conv === 'only') === !!cvStamp(d);
+
   const D = {};   // report definitions
   const def = (key, o) => { D[key] = Object.assign({ key, period: true, tabs: [], defaults: {}, perm: 'reports' }, o); };
 
@@ -43,9 +47,9 @@
     E.brList(P.invoices).forEach(i => {
       const g = sign(i), d = day(i.date); if (d < f || d > t) return;
       if (g === 0) out.push({ d, date: i.date, ref: i.number, party: i.customerName || 'Walk-in', type: 'Estimate', total: i.total || 0, bal: 0 });
-      else out.push({ d, date: i.date, ref: i.number, party: i.customerName || 'Walk-in', type: g > 0 ? 'Sale' : 'Credit Note', total: i.total || 0, bal: due(i), pay: (i.meta && i.meta.paymentMode) || '' });
+      else out.push({ d, date: i.date, ref: i.number, party: i.customerName || 'Walk-in', type: g > 0 ? 'Sale' : 'Credit Note', conv: cvStamp(i), total: i.total || 0, bal: due(i), pay: (i.meta && i.meta.paymentMode) || '' });
     });
-    E.brList(P.purchases).forEach(p => { const d = day(p.date); if (d < f || d > t) return; out.push({ d, date: p.date, ref: p.number, party: p.supplierName || '', type: 'Purchase', total: p.total || 0, bal: due(p) }); });
+    E.brList(P.purchases).forEach(p => { const d = day(p.date); if (d < f || d > t) return; out.push({ d, date: p.date, ref: p.number, party: p.supplierName || '', type: 'Purchase', conv: cvStamp(p), total: p.total || 0, bal: due(p) }); });
     E.brExp(P.expenses).forEach(e => { const d = day(e.date); if (d < f || d > t) return; out.push({ d, date: e.date, ref: '', party: e.title || e.category || '', type: 'Expense', total: e.amount || 0, out: e.amount || 0, pay: 'Cash' }); });
     P.cashEntries().forEach(c => {
       const d = day(c.date); if (d < f || d > t || /^Expense/.test(c.text || '')) return;
@@ -66,25 +70,27 @@
     tabs: [
       { k: 'type', label: 'Txns Type', opts: [['both', 'Sale & Credit Note'], ['sale', 'Sale'], ['cr', 'Credit Note']] },
       { k: 'status', label: 'Status', opts: [['active', 'Active sales'], ['cancelled', 'Cancelled only'], ['all', 'Active + Cancelled']] },
+      Object.assign({}, CVTAB),
       { k: 'repeat', label: 'Repeat Sales', opts: [['all', 'All'], ['repeat', 'Repeat customers (2+ sales in period)'], ['first', 'One-time customers']] },
       { k: 'party', label: 'Party', text: true, ph: 'Party name' },
       { k: 'pay', label: 'Payment Status', opts: [['all', 'All'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']] },
       { k: 'cat', label: 'Item Category', opts: catOpts },
       { k: 'item', label: 'Item Name', text: true, ph: 'Item name' }
     ],
-    defaults: { type: 'both', status: 'active', repeat: 'all', party: '', pay: 'all', cat: '', item: '' },
+    defaults: { type: 'both', status: 'active', conv: 'all', repeat: 'all', party: '', pay: 'all', cat: '', item: '' },
     build(R, f, t) {
       const inR = i => { const d = day(i.date); return d >= f && d <= t && i.docType !== 'estimate'; };
       let docs = E.brList(C().invoices).filter(i => inR(i) && has(i.customerName || 'Walk-in Customer', R.party));
       docs = docs.filter(i => R.status === 'all' || (R.status === 'cancelled') === isCx(i));
       docs = docs.filter(i => R.type === 'both' || (R.type === 'sale') === (i.docType !== 'return'));
+      docs = docs.filter(i => cvPass(R, i));
       // repeat customers are counted over the active sales of the period for the same party
       const cnt = {}; E.brList(C().invoices).filter(i => inR(i) && !isCx(i) && i.docType !== 'return').forEach(i => { const k = lc(i.customerId || i.customerName || 'walk-in customer'); cnt[k] = (cnt[k] || 0) + 1; });
       const kOf = i => lc(i.customerId || i.customerName || 'walk-in customer');
       if (R.repeat === 'repeat') docs = docs.filter(i => (cnt[kOf(i)] || 0) > 1);
       if (R.repeat === 'first') docs = docs.filter(i => (cnt[kOf(i)] || 0) === 1);
       const lineF = !!(R.cat || R.item);
-      const rows = [], ids = []; let sale = 0, ret = 0, dueT = 0, cxN = 0, cxAmt = 0;
+      const rows = [], ids = [], stamps = []; let sale = 0, ret = 0, dueT = 0, cxN = 0, cxAmt = 0;
       docs.sort((a, b) => (day(a.date) < day(b.date) ? 1 : day(a.date) > day(b.date) ? -1 : String(b.number).localeCompare(String(a.number))));
       docs.forEach(i => {
         let amt = i.total || 0, paid = i.paidAmount || 0, dueV = due(i);
@@ -96,30 +102,32 @@
         }
         const ret1 = i.docType === 'return', cx = isCx(i);
         if (cx) { cxN++; cxAmt += amt; } else if (ret1) ret += amt; else { sale += amt; dueT += dueV || 0; }
-        rows.push([day(i.date), i.number, i.customerName || 'Walk-in Customer', cx ? 'Cancelled' : ret1 ? 'Credit Note' : 'Sale', ret1 && !cx ? -amt : amt, cx ? '' : paid, cx ? '' : dueV]); ids.push(i.id);
+        rows.push([day(i.date), i.number, i.customerName || 'Walk-in Customer', cx ? 'Cancelled' : ret1 ? 'Credit Note' : 'Sale', ret1 && !cx ? -amt : amt, cx ? '' : paid, cx ? '' : dueV]); ids.push(i.id); stamps.push(cvStamp(i));
       });
       return {
         ids,
         summary: [{ l: 'No of Txns', v: String(rows.length) }, { l: 'Total Sale', v: cur() + ' ' + m(sale - ret) }, { l: 'Balance Due', v: cur() + ' ' + m(dueT) }].concat(cxN ? [{ l: 'Cancelled', v: cxN + ' · ' + cur() + ' ' + m(cxAmt) }] : []),
-        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Invoice', k: 'txt', w: 78 }, { t: 'Party', k: 'txt' }, { t: 'Type', k: 'txt', w: 70 }, { t: 'Amount', k: 'money' }, { t: 'Paid', k: 'money' }, { t: 'Balance', k: 'money' }],
-        rows, note: (lineF ? 'With an item or category filter, Amount is the total of the matching item lines only. ' : '') + 'Cancelled invoices are not counted in Total Sale.', empty: 'No sales match.'
+        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Invoice', k: 'txt', w: 78 }, { t: 'Party', k: 'txt' }, { t: 'Type', k: 'txt', w: 70 }, { t: 'Amount', k: 'money' }, { t: 'Paid', k: 'money' }, { t: 'Balance', k: 'money' }].concat(stamps.some(Boolean) ? [{ t: 'Converted', k: 'txt', w: 120 }] : []),
+        rows: stamps.some(Boolean) ? rows.map((r, n) => r.concat([stamps[n] || ''])) : rows, note: (lineF ? 'With an item or category filter, Amount is the total of the matching item lines only. ' : '') + 'Cancelled invoices are not counted in Total Sale.', empty: 'No sales match.'
       };
     }
   });
 
   def('purchase', {
     title: 'Purchase Report', group: 'Transaction',
-    tabs: [{ k: 'party', label: 'Party', text: true, ph: 'Party name' }, { k: 'status', label: 'Payment Status', opts: [['all', 'All'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']] }],
-    defaults: { party: '', status: 'all' },
+    tabs: [{ k: 'party', label: 'Party', text: true, ph: 'Party name' }, { k: 'status', label: 'Payment Status', opts: [['all', 'All'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']] }, Object.assign({}, CVTAB)],
+    defaults: { party: '', status: 'all', conv: 'all' },
     build(R, f, t) {
       let r = pursIn(f, t).filter(p => has(p.supplierName, R.party));
       r = r.filter(p => R.status === 'all' || (R.status === 'paid' ? due(p) <= 0 : R.status === 'unpaid' ? (p.paidAmount || 0) <= 0 : (p.paidAmount || 0) > 0 && due(p) > 0));
+      r = r.filter(p => cvPass(R, p));
       r.sort((a, b) => (day(a.date) < day(b.date) ? 1 : -1));
+      const st = r.map(p => cvStamp(p)), anyC = st.some(Boolean);
       return {
         summary: [{ l: 'No of Txns', v: String(r.length) }, { l: 'Total Purchase', v: cur() + ' ' + m(r.reduce((s, p) => s + (p.total || 0), 0)) }, { l: 'Balance Due', v: cur() + ' ' + m(r.reduce((s, p) => s + due(p), 0)) }],
-        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Ref No.', k: 'txt', w: 80 }, { t: 'Party', k: 'txt' }, { t: 'Total', k: 'money', sum: 1 }, { t: 'Paid', k: 'money', sum: 1 }, { t: 'Balance', k: 'money', sum: 1 }],
+        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Ref No.', k: 'txt', w: 80 }, { t: 'Party', k: 'txt' }, { t: 'Total', k: 'money', sum: 1 }, { t: 'Paid', k: 'money', sum: 1 }, { t: 'Balance', k: 'money', sum: 1 }].concat(anyC ? [{ t: 'Converted', k: 'txt', w: 120 }] : []),
         ids: r.map(p => p.id), idAct: 'view-purchase',
-        rows: r.map(p => [day(p.date), p.number, p.supplierName || '', p.total || 0, p.paidAmount || 0, due(p)]), empty: 'No purchases in this period.'
+        rows: r.map((p, n) => [day(p.date), p.number, p.supplierName || '', p.total || 0, p.paidAmount || 0, due(p)].concat(anyC ? [st[n]] : [])), empty: 'No purchases in this period.'
       };
     }
   });
@@ -135,7 +143,7 @@
       return {
         summary: [{ l: 'No of Txns', v: String(ev.length) }, { l: 'Money In', v: cur() + ' ' + m(inn) }, { l: 'Money Out', v: cur() + ' ' + m(out) }],
         cols: [{ t: 'Ref No.', k: 'txt', w: 80 }, { t: 'Party', k: 'txt' }, { t: 'Type', k: 'txt', w: 82 }, { t: 'Total', k: 'money' }, { t: 'Money In', k: 'money', sum: 1 }, { t: 'Money Out', k: 'money', sum: 1 }],
-        groups: days.map(d => { const g = by[d]; return { title: K.dmy(d), sub: g.length + ' txns', rows: g.map(e => [e.ref || '', e.party || '', e.type, e.total || '', e.inn || '', e.out || '']), foot: 'In ' + m(g.reduce((s, e) => s + (e.inn || 0), 0)) + '   Out ' + m(g.reduce((s, e) => s + (e.out || 0), 0)) }; }),
+        groups: days.map(d => { const g = by[d]; return { title: K.dmy(d), sub: g.length + ' txns', rows: g.map(e => [e.ref || '', e.party || '', e.type + (e.conv ? ' · ' + e.conv : ''), e.total || '', e.inn || '', e.out || '']), foot: 'In ' + m(g.reduce((s, e) => s + (e.inn || 0), 0)) + '   Out ' + m(g.reduce((s, e) => s + (e.out || 0), 0)) }; }),
         empty: 'No transactions in this period.'
       };
     }
@@ -149,7 +157,7 @@
       return {
         summary: [{ l: 'No of Txns', v: String(ev.length) }, { l: 'Total Amount', v: cur() + ' ' + m(ev.reduce((s, e) => s + (e.total || e.inn || e.out || 0), 0)) }, { l: 'Balance Due', v: cur() + ' ' + m(ev.reduce((s, e) => s + (e.bal || 0), 0)) }],
         cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Ref No.', k: 'txt', w: 78 }, { t: 'Party', k: 'txt' }, { t: 'Txn Type', k: 'txt', w: 82 }, { t: 'Payment', k: 'txt', w: 62 }, { t: 'Amount', k: 'money' }, { t: 'Balance', k: 'money' }],
-        rows: ev.map(e => [e.d, e.ref || '', e.party || '', e.type, e.pay || '', e.total || e.inn || e.out || 0, e.bal || '']), empty: 'No transactions in this period.'
+        rows: ev.map(e => [e.d, e.ref || '', e.party || '', e.type + (e.conv ? ' · ' + e.conv : ''), e.pay || '', e.total || e.inn || e.out || 0, e.bal || '']), empty: 'No transactions in this period.'
       };
     }
   });
@@ -165,6 +173,7 @@
       const exTot = Object.values(ex).reduce((s, v) => s + v, 0);
       const oi = (P.otherIncome || []).filter(x => day(x.date) >= f && day(x.date) <= t).reduce((s, x) => s + (Number(x.amount) || 0), 0);
       const net = sale - ret, gross = net - cogs, np = gross + oi - exTot;
+      const cv = E.tradeSummary ? E.tradeSummary(f, t) : null;
       const stockVal = P.products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.cost) || 0), 0);
       return {
         summary: [{ l: 'Net Sales', v: cur() + ' ' + m(net) }, { l: 'Gross Profit', v: cur() + ' ' + m(gross) }, { l: 'Net Profit', v: cur() + ' ' + m(np) }],
@@ -174,8 +183,34 @@
           { title: 'Cost of goods sold', rows: [['Cost of items sold (at purchase price)', cogs], ['Gross Profit', gross]] },
           { title: 'Expenses', rows: Object.keys(ex).sort().map(k => [k, ex[k]]).concat([['Total Expenses', exTot]]) },
           { title: 'Result', rows: [['Net Profit / (Loss)', np]] },
-          { title: 'For information', rows: [['Purchases in this period', purchase], ['Stock value now (at purchase price)', stockVal]] }
+          { title: 'For information', rows: [['Purchases in this period', purchase]].concat(cv && cv.n ? [['Profit from converted trades (already inside Gross Profit)', cv.profit]] : []).concat([['Stock value now (at purchase price)', stockVal]]) }
         ], note: 'Profit uses the purchase price saved on each invoice line. Items without a purchase price count with a cost of 0.'
+      };
+    }
+  });
+
+  // ---- Converted Trades: purchases sold on and sales bought back, with the profit or loss each one made
+  def('conv', {
+    title: 'Converted Trades (Purchase ⇄ Sale)', group: 'Transaction', perm: 'convert',
+    tabs: [
+      { k: 'dir', label: 'Direction', opts: [['all', 'All'], ['p2s', 'Purchase → Sale'], ['s2p', 'Sale → Purchase']] },
+      { k: 'res', label: 'Result', opts: [['all', 'All'], ['profit', 'Profit only'], ['loss', 'Loss only']] },
+      { k: 'party', label: 'Party', text: true, ph: 'Buyer or seller name' },
+      { k: 'item', label: 'Item Name', text: true, ph: 'Item name' }
+    ],
+    defaults: { dir: 'all', res: 'all', party: '', item: '' },
+    build(R, f, t) {
+      let rs = (E.tradeRecords ? E.tradeRecords() : []).filter(r => r.day >= f && r.day <= t);
+      rs = rs.filter(r => (R.dir === 'all' || r.dir === R.dir) && (R.res === 'all' || (R.res === 'profit' ? r.profit >= 0 : r.profit < 0))
+        && has(r.buyer + ' ' + r.seller, R.party) && (!R.item || r.lines.some(l => has(l.name, R.item))));
+      const sum = k => r2(rs.reduce((s, r) => s + r[k], 0)), prof = sum('profit');
+      return {
+        summary: [{ l: 'Conversions', v: String(rs.length) }, { l: 'Sale value', v: cur() + ' ' + m(sum('sale')) }, { l: 'Cost', v: cur() + ' ' + m(sum('cost')) }, { l: prof < 0 ? 'Net Loss' : 'Net Profit', v: cur() + ' ' + m(Math.abs(prof)) }],
+        cols: [{ t: 'Date', k: 'date', al: 'c', w: 70 }, { t: 'Type', k: 'txt', w: 96 }, { t: 'From', k: 'txt', w: 74 }, { t: 'To', k: 'txt', w: 74 }, { t: 'Bought from / Sold to', k: 'txt' }, { t: 'Items', k: 'txt' }, { t: 'Qty', k: 'qty', sum: 1 }, { t: 'Cost', k: 'money', sum: 1 }, { t: 'Sale', k: 'money', sum: 1 }, { t: 'Profit / Loss', k: 'money', sum: 1 }],
+        ids: rs.map(r => r.id), idAct: 'tr-open',
+        rows: rs.map(r => [r.day, r.label, r.fromNo, r.toNo, r.partyText, r.lines.map(l => l.name + ' ×' + l.qty).join(', '), r.qty, r.cost, r.sale, r.profit]),
+        note: 'Profit = sale value minus purchase cost of the converted quantity. It is already counted in Profit & Loss, Party Profit and Daily Ledger through the invoice line costs. Stock is never added or removed by a conversion.',
+        empty: 'No converted trades in this period.'
       };
     }
   });
@@ -548,7 +583,7 @@
       const card = (l, v, cls) => `<div class="list-row" style="cursor:default"><div class="list-row-left"><div class="list-row-label">${l}</div></div><div class="list-row-right font-semibold ${cls || ''}">${cur()} ${m(v)}</div></div>`;
       return `<div class="fade-in"><div class="list-group">${card('Total Sales', nt.revenue, 'text-success')}${card('Net Profit', profit, profit >= 0 ? 'text-success' : 'text-danger')}${card('To Collect', nt.receivable, 'text-success')}</div>
         <div class="rp-hint">Every report has a period, filters, preview, PDF and Excel.</div>
-        <div class="section-header">Transaction</div><div class="list-group">${rv('sale')}${rv('purchase')}${rv('daybook')}${rv('alltxn')}${rv('pl', 'Profit &amp; Loss')}${rv('cashflow')}${rv('trial')}${rv('bsheet')}</div>
+        <div class="section-header">Transaction</div><div class="list-group">${rv('sale')}${rv('purchase')}${rv('daybook')}${rv('alltxn')}${C().can('convert') ? rv('conv', 'Converted Trades') : ''}${rv('pl', 'Profit &amp; Loss')}${rv('cashflow')}${rv('trial')}${rv('bsheet')}</div>
         <div class="section-header">Party reports</div><div class="list-group">${rv('pstmt')}${rv('ppl', 'Party Wise Profit &amp; Loss')}${rv('parties')}${rv('pitem')}${rv('pparty')}</div>
         <div class="section-header">Item / Stock reports</div><div class="list-group">${rv('stock')}${rv('ibyparty')}${rv('ipl', 'Item Wise Profit &amp; Loss')}${rv('low')}${rv('idetail')}${rv('icat')}${rv('scat')}</div>
         <div class="section-header">Expense reports</div><div class="list-group">${rv('exp')}${rv('expcat')}</div>

@@ -88,6 +88,7 @@ const C = () => window.BillauraCore;
     if (c.can('sales')) { r.push(['Quick Sale (POS)', 'data-view="pos"']); r.push(['Shift & cash drawer', 'data-view="shift"']); }
     if (c.can('returns')) r.push(['Return / Exchange', 'data-view="returns"']); if (c.can('docs')) { r.push(['Gate pass', 'data-view="gp-list"']); r.push(['Delivery challan', 'data-view="dc-list"']); }
     if (c.can('stock_register')) { r.push(['Stock register', 'data-view="stk-list"']); r.push(['Daily stock ledger', 'data-view="stk-daily"']); }
+    if (c.can('booking')) r.push(['Booking register', 'data-view="bk-list"']);
     if (c.can('reports')) r.push(['Daily closing report', 'data-view="daily-report"']);
     if (c.can('purchases')) { r.push(['Buy today list', 'data-view="buy-today"']); r.push(['Purchase orders', 'data-view="po-list"']); }
     if (c.can('items_edit')) { r.push(['Stock transfers', 'data-view="transfers"']); r.push(['Stock count', 'data-view="stock-count"']); r.push(['Expiry & batches', 'data-view="expiry"']); }

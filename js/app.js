@@ -707,6 +707,7 @@
     } catch (e) { return String((e && e.message) || e).replace(/^LIMIT:\s*/, ''); }
   }
   function persist() {
+    try { window.BillauraExt && BillauraExt.beforePersist && BillauraExt.beforePersist(); } catch (e) {}
     bpCapture();
     stampChanges();
     saveAll();
@@ -769,7 +770,7 @@
       reports: 'more', expenses: 'more', purchases: 'more', daybook: 'more', 'stock-history': 'more',
       settings: 'more', 'business-profile': 'more',
       'txn-settings': 'more', 'print-settings': 'more', 'invoice-theme': 'more', account: 'more', 'app-lock': 'more', 'item-settings': 'more',
-      'party-settings': 'more', 'tax-settings': 'more', 'general-settings': 'more', 'cash-in-hand': 'more', 'daybook-detail': 'more', 'multi-currency': 'more', reminders: 'more', 'payment-reminders': 'more', 'service-reminders': 'more', 'online-store': 'more', 'sale-report': 'more', 'profit-loss': 'more', 'trial-balance': 'more', 'stock-summary': 'more', 'low-stock': 'more', 'party-pl': 'more', 'item-pl': 'more', banks: 'more', 'bank-ledger': 'more', loans: 'more', 'other-income': 'more', 'barcode-gen': 'more', 'balance-sheet': 'more', pos: 'home', 'stock-adjust': 'more', 'stk-list': 'more', 'stk-daily': 'more', 'stk-item': 'more', 'stk-sheet': 'more', 'payments-in': 'more', 'payments-out': 'more', cheques: 'more', sync: 'more', companies: 'more', verify: 'more', recycle: 'more', 'bill-pnl': 'more' };
+      'party-settings': 'more', 'tax-settings': 'more', 'general-settings': 'more', 'cash-in-hand': 'more', 'daybook-detail': 'more', 'multi-currency': 'more', reminders: 'more', 'payment-reminders': 'more', 'service-reminders': 'more', 'online-store': 'more', 'sale-report': 'more', 'profit-loss': 'more', 'trial-balance': 'more', 'stock-summary': 'more', 'low-stock': 'more', 'party-pl': 'more', 'item-pl': 'more', banks: 'more', 'bank-ledger': 'more', loans: 'more', 'other-income': 'more', 'barcode-gen': 'more', 'balance-sheet': 'more', pos: 'home', 'stock-adjust': 'more', 'stk-list': 'more', 'bk-list': 'more', 'stk-daily': 'more', 'stk-item': 'more', 'stk-sheet': 'more', 'payments-in': 'more', 'payments-out': 'more', cheques: 'more', sync: 'more', companies: 'more', verify: 'more', recycle: 'more', 'bill-pnl': 'more' };
     const activeNav = navMap[view] || view;
     $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === activeNav));
     const showBack = !['home','dashboard','products','more'].includes(view);
@@ -1402,7 +1403,7 @@
     ['discount', 'Change price, discount & tax on a bill'], ['delete', 'Delete transactions & items'],
     ['items_view', 'View items & stock'], ['items_edit', 'Add / edit items & stock'], ['parties', 'Customers & suppliers'],
     ['purchases', 'Purchases'], ['expenses', 'Expenses'], ['reports', 'Reports & dashboard'],
-    ['stock_register', 'Stock register, daily ledger & statements'], ['docs', 'Gate pass & delivery challan'],
+    ['stock_register', 'Stock register, daily ledger & statements'], ['docs', 'Gate pass & delivery challan'], ['booking', 'Booking register (party, items & pictures only — no prices)'], ['convert', 'Convert purchase ⇄ sale (sees cost & profit)'],
     ['banks', 'Bank, cash & loans'], ['export', 'Backup & export'], ['settings', 'Business settings']
   ];
   const ROLES = {
@@ -2899,7 +2900,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       map[name].sales += inv.total || 0;
       (inv.items||[]).forEach(it => {
         const prod = products.find(p => (p.id === it.productId || p.name === it.name));
-        const cost = prod ? (Number(prod.cost)||0) : 0;
+        const cost = it.cost != null ? (Number(it.cost)||0) : (prod ? (Number(prod.cost)||0) : 0);
         map[name].cost += cost * (Number(it.qty)||0);
       });
     });
@@ -2925,7 +2926,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         map[name].qty += Number(it.qty)||0;
         map[name].sales += (Number(it.price)||0) * (Number(it.qty)||0);
         const prod = products.find(p => (p.id === it.productId || p.name === it.name));
-        map[name].cost += (prod ? (Number(prod.cost)||0) : 0) * (Number(it.qty)||0);
+        map[name].cost += (it.cost != null ? (Number(it.cost)||0) : (prod ? (Number(prod.cost)||0) : 0)) * (Number(it.qty)||0);
       });
     });
     const rows = Object.entries(map).map(([name, v]) => ({ name, ...v, profit: v.sales - v.cost })).sort((a,b) => b.profit - a.profit);
@@ -4334,7 +4335,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     return r && r.f && settings.photoBase ? settings.photoBase + r.f : '';
   }
   function compressImage(file, max) {
-    max = max || 560;
+    max = max || 900;
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onerror = () => reject(new Error('Could not read the image'));
@@ -4345,7 +4346,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           const k = Math.min(1, max / Math.max(img.width, img.height));
           const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
           const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-          c.toBlob(b => b ? resolve({ blob: b, dataUrl: c.toDataURL('image/jpeg', 0.78) }) : reject(new Error('Could not process the image')), 'image/jpeg', 0.78);
+          c.toBlob(b => b ? resolve({ blob: b, dataUrl: c.toDataURL('image/jpeg', 0.84) }) : reject(new Error('Could not process the image')), 'image/jpeg', 0.84);
         };
         img.src = fr.result;
       };
@@ -4666,7 +4667,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
           </div>
           ${extraPaid > 0.001 ? `<button class="btn btn-outline btn-block mt-16" data-action="refund-credit" data-id="${inv.id}">Refund credit to customer</button><div class="text-sm text-secondary mt-8">Or pick this customer on a new sale and tick <b>Use customer credit</b>.</div>` : ''}
           ${isEst && !(inv.meta && inv.meta.convertedTo) ? `<button class="btn btn-primary btn-block mt-16" data-action="convert-estimate" data-id="${inv.id}">Convert to Invoice</button>` : ''}
-          ${isEst ? `<div class="form-row mt-8"><button class="btn btn-outline" data-action="dc-from-doc" data-id="${inv.id}">Delivery Challan</button><button class="btn btn-outline" data-action="gp-from-inv" data-id="${inv.id}">Gate Pass</button></div>` : ''}
+          ${isEst ? `<div class="form-row mt-8"><button class="btn btn-outline" data-action="dc-from-doc" data-id="${inv.id}">Delivery Challan</button><button class="btn btn-outline" data-action="gp-from-inv" data-id="${inv.id}">Gate Pass</button></div>` : ''}${can('booking') ? `<div class="form-row mt-8"><button class="btn btn-outline" data-action="bk-from-inv" data-id="${inv.id}">Booking Register</button></div>` : ''}
           ${(!isEst && due > 0) ? `
           <div class="form-group mt-16">
             <label class="form-label">${inv.docType === 'return' ? 'Record refund paid' : 'Record payment'}</label>
@@ -5923,6 +5924,10 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         <div class="form-group"><label class="form-label">Credit limit (optional)</label>
           <input class="form-input" name="creditLimit" type="number" inputmode="decimal" min="0" step="any" value="${c && c.creditLimit ? c.creditLimit : ''}" placeholder="Max amount this party may owe – blank = no limit" /></div>
         ${extraFieldsHTML('partyFields', c && c.extra)}
+        <div class="form-group"><label class="form-label">Party booking name</label>
+          <input class="form-input" name="bookName" maxlength="80" value="${escapeHtml(c ? (c.bookName || '') : '')}" placeholder="Name the goods are booked under (Booking Register only)" /></div>
+        <div class="form-group"><label class="form-label">Party booking adda (stop)</label>
+          <input class="form-input" name="bookAdda" maxlength="80" value="${escapeHtml(c ? (c.bookAdda || '') : '')}" placeholder="Transport adda / stop (Booking Register only)" /></div>
         <div class="form-group"><label class="form-label">Notes</label>
           <input class="form-input" name="notes" maxlength="160" value="${escapeHtml(c ? (c.notes || '') : '')}" /></div>
         </div>
@@ -5949,6 +5954,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
       ['billingName', 'shipping', 'tin', 'group'].forEach(k => { if (fd.has(k)) rec[k] = String(fd.get(k) || '').trim(); });
       { const cl = parseFloat(fd.get('creditLimit')); rec.creditLimit = cl > 0 ? cl : undefined; }
       rec.email = String(fd.get('email') || '').trim();
+      rec.bookName = String(fd.get('bookName') || '').trim() || undefined; rec.bookAdda = String(fd.get('bookAdda') || '').trim() || undefined;
       { const ob = Math.round((parseFloat(fd.get('openBal')) || 0) * 100) / 100; rec.openBal = ob > 0 ? ob : undefined; rec.openType = ob > 0 ? (fd.get('openType') === 'pay' ? 'pay' : 'recv') : undefined; rec.openDate = ob > 0 ? (String(fd.get('openDate') || '') || localDay()) : undefined; if (!(ob > 0)) { rec.openSettled = undefined; rec.openPays = undefined; } }
       if (c) {
         // keep old invoices attached when the name changes
@@ -6235,7 +6241,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
     const isSale = (inv.docType || 'sale') === 'sale';
     const due = Math.max(0, (inv.total || 0) - (inv.paidAmount || 0));
     const b = (a, l) => `<button data-action="${a}" data-id="${inv.id}">${l}</button>`;
-    sheet(`<div class="sheet-list">${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : ''}${b('duplicate-invoice', 'Duplicate')}${isSale && due > 0 && !(inv.meta && inv.meta.cancelled) ? b('quick-receive', 'Receive Payment') : ''}${isSale && !(inv.meta && inv.meta.cancelled) ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${inv.docType === 'estimate' ? '' : (inv.meta && inv.meta.cancelled ? b('restore-invoice', 'Undo cancel') : b('cancel-invoice', 'Cancel invoice'))}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
+    sheet(`<div class="sheet-list">${inv.docType === 'estimate' && !(inv.meta && inv.meta.convertedTo) ? b('convert-estimate', 'Convert to Invoice') : ''}${b('duplicate-invoice', 'Duplicate')}${isSale && can('convert') && BillauraExt.tradeCan && BillauraExt.tradeCan(inv) ? b('tr-conv-pur', 'Convert to Purchase (profit)') : ''}${isSale && due > 0 && !(inv.meta && inv.meta.cancelled) ? b('quick-receive', 'Receive Payment') : ''}${isSale && !(inv.meta && inv.meta.cancelled) ? b('return-from-invoice', 'Return') : ''}${b('delivery-note', 'Delivery Note')}${b('gp-from-inv', 'Gate Pass (no prices)')}${can('booking') ? b('bk-from-inv', 'Booking Register (no prices)') : ''}${b('pdf-invoice', 'Download PDF')}${b('download-image', 'Download Image')}${b('view-invoice', 'Open / Edit payments')}${inv.docType === 'estimate' ? '' : (inv.meta && inv.meta.cancelled ? b('restore-invoice', 'Undo cancel') : b('cancel-invoice', 'Cancel invoice'))}${b('delete-invoice', '<span style="color:#EF1A3C">Delete</span>')}</div>`, 'More Options');
   }
   function openShareSheet(inv) {
     const b = (a, ic, l) => `<button class="ql" data-action="${a}" data-id="${inv.id}"><div class="ql-ic" style="background:#EEF3FA">${ico(ic)}</div><span>${l}</span></button>`;
@@ -6319,7 +6325,7 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
         ${tg('sale', 'sale', 'Sale')}${msub('sale', [['Sale Invoice', 'data-action="list-sales"'], ['Payment-In', 'data-view="payments-in"'], settings.enableGoodsReturn !== false && ['Sale Return (Credit Note)', 'data-action="list-returns"'], settings.enableEstimate !== false && ['Estimate/Quotation', 'data-action="list-estimates"'], settings.enableEstimate !== false && ['Sale Order', 'data-action="new-estimate" data-kind="order"'], settings.enableEstimate !== false && ['Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"'], ['Gate Pass', 'data-view="gp-list"'], ['Delivery Challan', 'data-view="dc-list"'], ['Stock Register', 'data-view="stk-list"'], settings.enableDeliveryNote !== false && ['Delivery Note', 'data-action="list-sales-dn"'], ['Mobile POS', 'data-view="pos"']].filter(Boolean))}
         ${tg('purchase', 'cart', 'Purchase')}${msub('purchase', [['Purchase Bills', 'data-view="purchases"'], ['Payment - Out', 'data-view="payments-out"'], ['Suppliers', 'data-view="suppliers"']])}
         ${mrow('wallet', 'Expenses', 'data-view="expenses"')}${mrow('users', 'Parties (Customers)', 'data-view="customers"')}${mrow('store', 'My Online Store', 'data-view="online-store"')}${mrow('report', 'Reports', 'data-view="reports"')}
-        ${can('stock_register') ? mrow('box', 'Stock Register', 'data-view="stk-list"') + mrow('box', 'Daily Stock Ledger', 'data-view="stk-daily"') : ''}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
+        ${can('stock_register') ? mrow('box', 'Stock Register', 'data-view="stk-list"') + mrow('box', 'Daily Stock Ledger', 'data-view="stk-daily"') : ''}${can('booking') ? mrow('box', 'Booking Register', 'data-view="bk-list"') : ''}${mrow('box', 'Stock Adjustment', 'data-view="stock-adjust"')}${mrow('box', 'Restock by Category', 'data-view="bulk-restock"')}${mrow('chart', 'Other Income', 'data-view="other-income"')}</div>
       ${window.BillauraExt && BillauraExt.menuCard ? BillauraExt.menuCard() : ''}
       <div class="menu-card"><div class="menu-h">Cash &amp; Bank</div>${mrow('bank', 'Bank Accounts', 'data-view="banks"')}${mrow('cash', 'Cash In-Hand', 'data-view="cash-in-hand"')}${mrow('cheque', 'Cheques', 'data-view="cheques"')}${mrow('loan', 'Loan Accounts', 'data-view="loans"')}</div>
       <div class="menu-card"><div class="menu-h">Tools</div>
@@ -7910,6 +7916,8 @@ try { window.BillauraExt && BillauraExt.stamp && BillauraExt.stamp(pmeta); } cat
   window.addEventListener('popstate', (e) => {
     if (!document.getElementById('app') || document.getElementById('app').hidden) return;
     const st = e.state;
+    // the picture viewer / PDF viewer close themselves on Back (they listen to this same event): leave the page underneath alone
+    if (document.getElementById('baImgView') || document.getElementById('baPdfView')) return;
     if (st && st.guard) {
       if (Date.now() - _lastGuardHit < 2200) { _lastGuardHit = 0; history.back(); return; }
       _lastGuardHit = Date.now();

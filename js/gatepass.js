@@ -108,13 +108,13 @@ ${addr ? `<div class="ft">${h(addr)}</div>` : ''}
   const find = id => arr().find(x => x.id === id);
   const fileBase = g => 'GatePass-' + g.number;
   function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); }
-  async function toCanvas(g) { const r = await T().renderRaw(slipHTML(g), 2); return r.canvas; }
+  async function toCanvas(g) { const r = await T().renderRaw(slipHTML(g), 3); return r.canvas; }
   // shared by the Delivery Challan screen
   E.itemImg = (l, px) => { try { const u = l && l.productId && C().photoSrc ? C().photoSrc(l.productId) : ''; if (!u || C().settings.printItemImg === false) return ''; return `<img src="${h(u)}" crossorigin="anonymous" alt="" style="float:left;width:${px || 34}px;height:${px || 34}px;object-fit:cover;border-radius:4px;margin-right:8px">`; } catch (e) { return ''; } };
   E.slipTools = {
     print: html => T().printHTML(html),
-    async pdf(b, name) { const r = await T().renderRaw(b, 2), cv = r.canvas, { jsPDF } = window.jspdf, mmW = b.mm || 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
-    async image(b, name) { const r = await T().renderRaw(b, 2), blob = await new Promise(x => r.canvas.toBlob(x, 'image/png')), f = new File([blob], name + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } save(blob, f.name); },
+    async pdf(b, name) { const r = await T().renderRaw(b, 3), cv = r.canvas, { jsPDF } = window.jspdf, mmW = b.mm || 148, mmH = mmW * cv.height / cv.width; const doc = new jsPDF({ unit: 'mm', format: [mmW, mmH] }); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, mmW, mmH); save(doc.output('blob'), name + '.pdf'); },
+    async image(b, name) { const r = await T().renderRaw(b, 3), blob = await new Promise(x => r.canvas.toBlob(x, 'image/png')), f = new File([blob], name + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } save(blob, f.name); },
     fmtDate, fmtTime, qtyTxt
   };
   function waText(g) {

@@ -613,3 +613,6 @@ button, a, [data-action], .vy-it, .vy-ir, .vy-dr, label, select, input { touch-a
 .co-card .tags .co-del { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; background: #FDECEA; color: #D92D20; border: 0; border-radius: 999px; padding: 7px 12px; font-size: .8125rem; font-weight: 600; cursor: pointer; }
 .co-card .tags .co-del svg { width: 16px; height: 16px; }
 .co-card .tags .co-del:active { background: #FAD4D0; }
+
+/* tap an item picture to see it big */
+.tr-zimg{display:inline-flex;cursor:zoom-in;-webkit-tap-highlight-color:transparent}.tr-zimg:active{opacity:.75}

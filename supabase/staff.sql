@@ -227,7 +227,7 @@ begin
   keep := coalesce(old.settings, '{}'::jsonb);
   select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) into keep
     from jsonb_each(coalesce(new.settings, '{}'::jsonb)) e
-   where e.key in ('gatePasses', 'challans', 'gpCounter', 'dcCounter', 'updatedAt');
+   where e.key in ('gatePasses', 'challans', 'gpCounter', 'dcCounter', 'bookings', 'bkCounter', 'updatedAt');
   keep := coalesce(old.settings, '{}'::jsonb) || keep;
   new := old;
   new.settings := keep;

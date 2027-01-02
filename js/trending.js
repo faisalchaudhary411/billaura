@@ -117,6 +117,7 @@
       r('chart', 'Other Income', 'data-view="other-income"'),
       r('box', 'Stock Register', 'data-view="stk-list"', can('stock_register')),
       r('box', 'Daily Stock Ledger', 'data-view="stk-daily"', can('stock_register')),
+      r('docs', 'Booking Register', 'data-view="bk-list"', can('booking')),
       r('box', 'Stock Adjustment', 'data-view="stock-adjust"'),
       r('box', 'Restock by Category', 'data-view="bulk-restock"'),
       g('bank', 'bank', 'Cash & Bank', [['Bank Accounts', 'data-view="banks"'], ['Cash In-Hand', 'data-view="cash-in-hand"'], ['Cheques', 'data-view="cheques"'], ['Loan Accounts', 'data-view="loans"'], ['Day book', 'data-view="daybook-detail"']]),
@@ -179,7 +180,7 @@
     document.getElementById('modalRoot').innerHTML = `<div class="modal-overlay tr-ov"><div class="tr-sheet">
       ${sec('Sale Transactions', [T('sale', 'Sale invoices', 'data-view="create-invoice"', 'sales'), T('cash', 'Payment-In', 'data-action="pay-in"', 'receive_payment'), T('docs', 'Cr. Note/ Sale Return', 'data-action="new-return"', 'returns'), T('docs', 'Sale Order', 'data-action="new-estimate" data-kind="order"', 'sales'), T('report', 'Estimate/ Quotation', 'data-action="new-estimate" data-kind="quotation"', 'sales'), T('report', 'Proforma Invoice', 'data-action="new-estimate" data-kind="proforma"', 'sales'), T('docs', 'Delivery Challan', 'data-view="dc-list"', 'sales'), T('print', 'Gate Pass', 'data-view="gp-list"', 'sales'), T('sale', 'Mobile POS', 'data-view="pos"', 'sales')])}
       ${sec('Purchase Transactions', [T('cart', 'Purchase', 'data-action="new-purchase"', 'purchases'), T('wallet', 'Payment-Out', 'data-action="pay-out"', 'purchases')])}
-      ${sec('Other Transactions', [T('wallet', 'Expenses', 'data-action="add-expense"', 'expenses'), T('chart', 'Other Income', 'data-view="other-income"', 'expenses'), T('box', 'Stock Register', 'data-view="stk-list"', 'stock_register'), T('report', 'Daily Stock Ledger', 'data-view="stk-daily"', 'stock_register'), T('box', 'Stock Adjust', 'data-view="stock-adjust"', 'items_edit')])}
+      ${sec('Other Transactions', [T('wallet', 'Expenses', 'data-action="add-expense"', 'expenses'), T('chart', 'Other Income', 'data-view="other-income"', 'expenses'), T('box', 'Stock Register', 'data-view="stk-list"', 'stock_register'), T('docs', 'Booking Register', 'data-view="bk-list"', 'booking'), T('report', 'Daily Stock Ledger', 'data-view="stk-daily"', 'stock_register'), T('box', 'Stock Adjust', 'data-view="stock-adjust"', 'items_edit')])}
       <button class="tr-x" data-action="close-modal" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>`;
     return true;
   };
@@ -212,6 +213,7 @@
       return `<div class="fade-in tr-pd"><div class="tr-pcard"><div class="tr-pcard-top"><div><div class="tr-pname">${h(cu.name)}</div>${cu.phone ? `<div class="tr-pphone">${h(cu.phone)}</div>` : `<button class="tr-link" data-action="edit-customer" data-id="${h(cu.id)}">Add Phone</button>`}</div><div style="text-align:right">${amtTxt}<div class="tr-lim">${h(lim)}</div>${rem}</div></div>
         <div class="tr-pcard-act"><button data-action="pty-remind" data-id="${h(cu.id)}" ${net > 0.001 ? '' : 'class="tr-dis"'}>${ico('bell')} Send Reminder</button><i></i><button data-action="pty-stmt" data-id="${h(cu.id)}">${ico('docs')} Send Statement</button></div></div>
         ${can('items_edit') || can('parties') ? `<div class="tr-prow" data-action="pp-open" data-id="${h(cu.id)}"><span>Special prices${np ? ' (' + np + ')' : ''}</span><span>›</span></div>` : ''}
+        ${can('parties') ? `<div class="tr-prow" data-action="edit-customer" data-id="${h(cu.id)}"><span>Booking name</span><span style="margin-left:auto;margin-right:8px;color:${cu.bookName ? '#1F2433' : '#9AA3B5'};font-weight:${cu.bookName ? 600 : 400}">${h(cu.bookName || 'Add')}</span><span>›</span></div><div class="tr-prow" data-action="edit-customer" data-id="${h(cu.id)}"><span>Booking adda (stop)</span><span style="margin-left:auto;margin-right:8px;color:${cu.bookAdda ? '#1F2433' : '#9AA3B5'};font-weight:${cu.bookAdda ? 600 : 400}">${h(cu.bookAdda || 'Add')}</span><span>›</span></div>` : ''}
         <div class="tr-search tr-psearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><input data-in="tr-pq" placeholder="Search Transactions" value="${h(PQ)}" autocomplete="off"><span class="pty-sdiv"></span><button class="pty-ib" data-action="pty-tf" aria-label="Filter">${E.pty && E.pty.TF.size ? '<i class="pty-dot"></i>' : ''}<svg viewBox="0 0 24 24" fill="none" stroke="#1B6FD8" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button></div>
         <div id="trPList">${pdList(cu)}</div>
         <div style="height:90px"></div></div>
@@ -234,7 +236,7 @@
       c.stockMovements.forEach(mv => { if (mv.productId === p.id && !/^(Invoice|Return|Purchase|Sale)/.test(mv.note || '')) rows.push({ k: (E.docRef && E.docRef(mv.note)) ? E.docRef(mv.note).kind : 'reg', no: (E.docRef && E.docRef(mv.note)) ? E.docRef(mv.note).no : '', n: /^Edit/.test(mv.note || '') ? 'Edit' : 'Adjustment', d: mv.date, q: (mv.type === 'in' ? '+' : '-') + mv.qty, a: null, u: p.unit }); });
       rows.sort((a, z) => new Date(z.d) - new Date(a.d));
       const st = Number(p.stock) || 0, canEdit = can('items_edit');
-      return `<div class="fade-in tr-itd"><div class="tr-itd-top"><div class="tr-itd-name">${thumb(p)}${h(p.name)}</div><div class="tr-itd-grid">
+      return `<div class="fade-in tr-itd"><div class="tr-itd-top"><div class="tr-itd-name">${(() => { const u = c.photoSrc ? c.photoSrc(p.id) : ''; return u ? `<span class="tr-zimg" data-action="img-view" data-pid="${h(p.id)}" data-title="${h(p.name)}">${thumb(p)}</span>` : thumb(p); })()}${h(p.name)}</div><div class="tr-itd-grid">
         <div><span>Sale Price</span><b>${cur()} ${m(p.price)}</b></div>${canEdit ? `<div><span>Purchase Price</span><b>${cur()} ${m(p.cost || 0)}</b></div>` : '<div></div>'}<div><span>In Stock</span><b style="color:${st < 0 ? '#E0334F' : '#1F2433'}">${st}</b></div>
         ${canEdit ? `<div><span>Stock Value</span><b>${cur()} ${m(Math.max(0, st) * (p.cost || 0))}</b></div>` : ''}</div></div>
         <div class="tr-itd-h">Stock Transactions</div><div class="tr-itd-cols"><span>Transactions</span><span>Quantity</span><span>Total Amount</span></div>
